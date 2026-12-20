@@ -17,6 +17,6 @@ export async function supabase() {
 export async function ownerContext() {
   const db = await supabase();
   const { data: { user } } = await db.auth.getUser();
-  const { data: pg } = user ? await db.from("pgs").select("id,name,due_day").limit(1).maybeSingle() : { data: null };
+  const { data: pg } = user ? await db.from("pgs").select("id,name,due_day,upi_id").limit(1).maybeSingle() : { data: null };
   return { db, user, pg };
 }

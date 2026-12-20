@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 /* Keeps the owner's sign-in fresh and sends signed-out visitors to /login.
-   /join/* (the tenant form) and /auth/* stay public. */
+   /join/* (sign-up), /pay/* (tenant pay link) and /auth/* stay public. */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const db = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
@@ -17,7 +17,7 @@ export async function proxy(request: NextRequest) {
   });
   const { data: { user } } = await db.auth.getUser();
   const path = request.nextUrl.pathname;
-  const open = path.startsWith("/join/") || path.startsWith("/auth/") || path === "/login";
+  const open = path.startsWith("/join/") || path.startsWith("/pay/") || path.startsWith("/auth/") || path === "/login";
   if (!user && !open) {
     const to = request.nextUrl.clone();
     to.pathname = "/login"; to.search = "";

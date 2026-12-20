@@ -4,6 +4,8 @@ import { bedName, fdate, load } from "@/lib/data";
 import Shell from "../Shell";
 import { reject } from "../actions";
 import ApproveForm from "./ApproveForm";
+import { confirmClaim, rejectClaim } from "../owner-actions";
+import { inr } from "@/lib/rent";
 
 export default async function Requests({ searchParams }: PageProps<"/requests">) {
   const { ok, error } = await searchParams;
@@ -11,16 +13,39 @@ export default async function Requests({ searchParams }: PageProps<"/requests">)
   if (!user || !pg) redirect("/");
   const d = await load(db);
   return (
-    <Shell pgName={pg.name} tab="requests" pending={d.pending.length} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
+    <Shell pgName={pg.name} tab="requests" pending={d.waiting} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
+      {d.claims.length > 0 && (
+        <div className="list" style={{ marginBottom: 24 }}>
+          <h2>UPI payments to confirm</h2>
+          <p className="note" style={{ margin: 0 }}>Check that each amount reached your UPI app with the same reference number, then confirm it.</p>
+          {d.claims.map(c => {
+            const t = d.current.find(x => x.id === c.tenant_id);
+            const name = t?.name ?? "Former tenant";
+            return (
+              <div className="card" key={c.id}>
+                <div className="row between"><h3>{inr(c.amount)} from {name}</h3><span className="note">for {c.month} · paid {fdate(c.paid_on)}</span></div>
+                <p style={{ margin: 0 }}>UPI reference <strong style={{ letterSpacing: 1 }}>{c.utr}</strong></p>
+                <div className="row">
+                  <form action={confirmClaim}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="amount" value={c.amount} /><input type="hidden" name="name" value={name} /><button className="p">Confirm received</button></form>
+                  <form action={rejectClaim}><input type="hidden" name="id" value={c.id} /><button className="q">Not received</button></form>
+                </div>
+              </div>
+            );
+          })}
+          <h2 style={{ marginTop: 12 }}>Sign-up requests</h2>
+        </div>
+      )}
       {!d.pending.length ? (
         <div className="empty"><h2 style={{ color: "var(--ink)" }}>No pending requests</h2><p>When a tenant scans a bed&apos;s QR and sends their details, they show up here.</p></div>
       ) : (
         <div className="list">
           {d.pending.map(r => {
             const x = d.bedIndex.get(r.bed_id), taken = d.tenantOn.has(r.bed_id);
+            const queue = d.pending.filter(o => o.bed_id === r.bed_id), place = queue.findIndex(o => o.id === r.id) + 1;
             return (
               <div className="card" key={r.id}>
                 <div className="row between"><h3>{r.name}</h3><span className="note">{bedName(x)} · sent {fdate(r.created_at.slice(0, 10))}</span></div>
+                {queue.length > 1 && <p style={{ margin: 0, color: "var(--warn)" }}>{place === 1 ? "Asked first" : `Asked ${place}${place === 2 ? "nd" : place === 3 ? "rd" : "th"}`} of {queue.length} people for this bed. Approving one rejects the others.</p>}
                 <div className="kv">
                   <div><span>Phone</span>{r.phone}</div>
                   <div><span>Email</span>{r.email || "—"}</div>

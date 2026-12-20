@@ -11,6 +11,15 @@ Web app for PG (paying guest) owners: rooms and beds, tenants, rent plans, and Q
 Tenants never read the database. They can only call two functions, `get_signup_bed` and `submit_signup`, which check the QR token.
 Everything else is locked to the owner by row level security (`supabase/migrations/0001_init.sql`).
 
+## UPI rent payments (no gateway, no fee)
+The owner adds their UPI ID. Each tenant gets a private pay link (Tenants page, "Send on WhatsApp") showing what they owe and an
+"Open UPI app" button. After paying, the tenant enters the 12-digit UPI reference (UTR). It shows under Requests, and the owner
+confirms it after checking their UPI app. Only then is it recorded as a payment. A reference number can't be used twice.
+
+## Two people, one bed
+Several people can ask for the same bed. Requests are listed oldest first ("Asked first of 2"). Approving one locks the bed in the
+database, puts that tenant in, and rejects the rest, so two approvals at the same moment can't both win (`supabase/tests/race_test.sh`).
+
 ## Rent plans (`src/lib/rent.ts`, shared with the dashboard)
 - `cycle`: full rent due on the join day each month (last day in shorter months)
 - `monthly`: full rent for every calendar month the stay touches
@@ -20,9 +29,10 @@ Everything else is locked to the owner by row level security (`supabase/migratio
 ## Set up
 1. Create a Supabase project. In the SQL editor, run `supabase/migrations/0001_init.sql`.
 2. In Supabase, go to Authentication > URL Configuration. Set the Site URL to your app address, and add `<your app>/auth/confirm` as a redirect URL.
-3. Copy `.env.example` to `.env.local` and fill it in from Supabase Settings > API (the publishable key, never the secret key).
-4. Run `npm install` and then `npm run dev`.
+3. Also run `supabase/migrations/0002_upi_claims_move_tenant.sql`.
+4. Copy `.env.example` to `.env.local` and fill it in from Supabase Settings > API (the publishable key, never the secret key).
+5. Run `npm install` and then `npm run dev`.
 
 ## Tests
 - `npm test`: rent maths
-- Database rules: `psql -f supabase/tests/stub_auth.sql -f supabase/migrations/0001_init.sql -f supabase/tests/signup_test.sql` on an empty Postgres 15+
+- Database rules: on an empty Postgres 15+, run `psql -f supabase/tests/stub_auth.sql -f supabase/migrations/0001_init.sql -f supabase/migrations/0002_upi_claims_move_tenant.sql -f supabase/tests/signup_test.sql -f supabase/tests/payments_move_test.sql`, then `PSQL="psql ..." supabase/tests/race_test.sh`
