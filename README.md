@@ -1,36 +1,28 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PG manager
 
-## Getting Started
+Web app for PG (paying guest) owners: rooms and beds, tenants, rent plans, and QR self sign-up.
 
-First, run the development server:
+## How QR sign-up works
+1. The owner adds rooms and beds. Every bed gets a secret link, shown as a QR code on the bed's page.
+2. A new tenant scans it and fills in a form (no account needed). Only the last 4 characters of their ID are kept.
+3. The request appears under **Requests**. The owner picks the rent plan and approves. The tenant is placed in the bed,
+   other requests for that bed are rejected, and the bed gets a new QR so the old one stops working.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Tenants never read the database. They can only call two functions, `get_signup_bed` and `submit_signup`, which check the QR token.
+Everything else is locked to the owner by row level security (`supabase/migrations/0001_init.sql`).
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Rent plans (`src/lib/rent.ts`, shared with the dashboard)
+- `cycle`: full rent due on the join day each month (last day in shorter months)
+- `monthly`: full rent for every calendar month the stay touches
+- `prorated`: first and last month charged by nights
+- `daily`: rate x nights; the leaving day is never charged
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Set up
+1. Create a Supabase project. In the SQL editor, run `supabase/migrations/0001_init.sql`.
+2. In Supabase, go to Authentication > URL Configuration. Set the Site URL to your app address, and add `<your app>/auth/confirm` as a redirect URL.
+3. Copy `.env.example` to `.env.local` and fill it in from Supabase Settings > API (the publishable key, never the secret key).
+4. Run `npm install` and then `npm run dev`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Tests
+- `npm test`: rent maths
+- Database rules: `psql -f supabase/tests/stub_auth.sql -f supabase/migrations/0001_init.sql -f supabase/tests/signup_test.sql` on an empty Postgres 15+

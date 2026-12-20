@@ -1,9 +1,6 @@
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
-};
+// Every screen here is per-owner or per-QR data, so pages render on each request.
+const nextConfig: NextConfig = {};
 
 export default nextConfig;

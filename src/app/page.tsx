@@ -1,69 +1,65 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ownerContext } from "@/lib/supabase/server";
+import { load } from "@/lib/data";
+import { inr } from "@/lib/rent";
+import Shell from "./Shell";
+import { addRoom, createPg } from "./actions";
 
-export default function Home() {
+export default async function Beds({ searchParams }: PageProps<"/">) {
+  const { ok, error } = await searchParams;
+  const { db, user, pg } = await ownerContext();
+  if (!user) redirect("/login");
+  if (!pg) return (
+    <main className="narrow">
+      <h1>Set up your PG</h1>
+      <form action={createPg} className="card">
+        {error && <p className="err">{String(error)}</p>}
+        <label>PG name<input name="name" required maxLength={80} placeholder="e.g. Sai Comfort PG" /></label>
+        <button className="p">Continue</button>
+      </form>
+    </main>
+  );
+  const d = await load(db);
+  const addForm = (
+    <form action={addRoom} className="card">
+      <h3>Add a room</h3>
+      <div className="grid">
+        <label>Room name<input name="room" required maxLength={40} placeholder="101" /></label>
+        <label>Beds in room<input name="beds" type="number" min={1} max={12} defaultValue={3} required /></label>
+        <label>Monthly rent per bed (₹)<input name="rent" type="number" min={0} defaultValue={7000} required /></label>
+      </div>
+      <div className="row"><button className="p">Add room</button></div>
+    </form>
+  );
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>
-            To get started, edit the{" "}
-            <code className={styles.code}>page.tsx</code> file.
-          </h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <Shell pgName={pg.name} tab="beds" pending={d.pending.length} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
+      {!d.rooms.length ? (
+        <div className="list"><div className="empty"><h2 style={{ color: "var(--ink)" }}>No rooms yet</h2><p>Add your rooms and beds. Each bed gets its own QR code for tenant sign-up.</p></div>{addForm}</div>
+      ) : (
+        <div className="list">
+          <div className="rooms">
+            {d.rooms.map(r => (
+              <div className="card" key={r.id}>
+                <div className="row between"><h3>Room {r.name}</h3><span className="note">{r.beds.filter(b => !d.tenantOn.has(b.id)).length} of {r.beds.length} free</span></div>
+                <div className="beds">
+                  {r.beds.map(b => {
+                    const t = d.tenantOn.get(b.id), p = d.pending.filter(x => x.bed_id === b.id).length;
+                    return (
+                      <Link key={b.id} href={`/beds/${b.id}`} className={"bed" + (t ? " occ" : p ? " pend" : "")}>
+                        <span className="st">{t ? "Occupied" : p ? `${p} request${p > 1 ? "s" : ""}` : "Vacant"}</span>
+                        <strong>Bed {b.label}</strong>
+                        <small>{t ? t.name : `${inr(r.rent)}/mo`}</small>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+          <details><summary>Add another room</summary>{addForm}</details>
         </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      )}
+    </Shell>
   );
 }

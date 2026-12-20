@@ -1,0 +1,33 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { todayIST } from "./rent";
+
+export type Bed = { id: string; label: string; signup_token: string | null };
+export type Room = { id: string; name: string; rent: number; beds: Bed[] };
+export type Tenant = { id: string; bed_id: string | null; name: string; phone: string; email: string | null; id_type: string | null;
+  id_last4: string | null; occupation: string | null; org: string | null; address: string | null; emergency_name: string | null;
+  emergency_phone: string | null; join_date: string; leave_date: string | null; plan: "monthly" | "cycle" | "prorated" | "daily";
+  rent: number; rate: number; deposit: number };
+export type Request = Omit<Tenant, "id" | "leave_date" | "plan" | "rent" | "rate" | "deposit" | "bed_id"> & {
+  id: string; bed_id: string; stay: "long" | "short"; days: number | null; created_at: string };
+
+/* Everything the owner screens need, in one round of queries. RLS limits each to the owner's PG. */
+export async function load(db: SupabaseClient) {
+  const today = todayIST();
+  const [rooms, tenants, reqs] = await Promise.all([
+    db.from("rooms").select("id,name,rent,beds(id,label,signup_token)").order("name"),
+    db.from("tenants").select("*").or(`leave_date.is.null,leave_date.gt.${today}`).order("join_date"),
+    db.from("signup_requests").select("*").eq("status", "pending").order("created_at", { ascending: false }),
+  ]);
+  const roomList = ((rooms.data ?? []) as Room[]).map(r => ({ ...r, beds: [...r.beds].sort((a, b) => a.label.localeCompare(b.label)) }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const current = (tenants.data ?? []) as Tenant[];
+  const pending = (reqs.data ?? []) as Request[];
+  const bedIndex = new Map(roomList.flatMap(r => r.beds.map(b => [b.id, { room: r, bed: b }] as const)));
+  const tenantOn = new Map(current.filter(t => t.bed_id).map(t => [t.bed_id!, t]));
+  const bedCount = bedIndex.size;
+  return { today, rooms: roomList, current, pending, bedIndex, tenantOn, bedCount,
+    figs: [["Beds", bedCount], ["Vacant", bedCount - tenantOn.size, true], ["Pending", pending.length]] as [string, number, boolean?][],
+    error: rooms.error?.message || tenants.error?.message || reqs.error?.message };
+}
+export const bedName = (x?: { room: Room; bed: Bed }) => (x ? `Room ${x.room.name}, bed ${x.bed.label}` : "Removed bed");
+export const fdate = (s?: string | null) => (s ? new Date(s + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");

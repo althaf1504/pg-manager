@@ -1,0 +1,74 @@
+"use server";
+import { randomBytes } from "node:crypto";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { ownerContext, supabase } from "@/lib/supabase/server";
+import { todayIST } from "@/lib/rent";
+
+const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const n = (f: FormData, k: string) => Math.max(0, Math.round(Number(f.get(k)) || 0));
+const fail = (path: string, msg: string): never => redirect(path + "?error=" + encodeURIComponent(msg));
+const done = (path: string, msg?: string): never => { revalidatePath("/", "layout"); redirect(msg ? path + "?ok=" + encodeURIComponent(msg) : path); };
+
+async function owner() {
+  const c = await ownerContext();
+  if (!c.user) redirect("/login");
+  return c;
+}
+
+export async function createPg(f: FormData) {
+  const { db } = await owner();
+  const { error } = await db.from("pgs").insert({ name: s(f, "name") || "My PG" });
+  if (error) fail("/", error.message);
+  done("/");
+}
+
+export async function addRoom(f: FormData) {
+  const { db, pg } = await owner();
+  if (!pg) return fail("/", "Create your PG first");
+  const name = s(f, "room"), count = Math.min(12, Math.max(1, n(f, "beds")));
+  const { data: room, error } = await db.from("rooms").insert({ pg_id: pg.id, name, rent: n(f, "rent") }).select("id").single();
+  if (error) fail("/", error.code === "23505" ? `Room ${name} already exists` : error.message);
+  const beds = Array.from({ length: count }, (_, i) => ({ room_id: room!.id, label: "ABCDEFGHIJKL"[i] }));
+  const { error: e2 } = await db.from("beds").insert(beds);
+  if (e2) fail("/", e2.message);
+  done("/", `Room ${name} added`);
+}
+
+export async function replaceQr(f: FormData) {
+  const { db } = await owner();
+  const id = s(f, "bed");
+  const { error } = await db.from("beds").update({ signup_token: randomBytes(12).toString("hex") }).eq("id", id);
+  if (error) fail(`/beds/${id}`, error.message);
+  done(`/beds/${id}`, "New QR made. The old one no longer works.");
+}
+
+export async function approve(f: FormData) {
+  const { db } = await owner();
+  const { error } = await db.rpc("approve_signup", {
+    p_request: s(f, "id"), p_plan: s(f, "plan"), p_rent: n(f, "rent"), p_rate: n(f, "rate"), p_deposit: n(f, "deposit"),
+  });
+  if (error) fail("/requests", error.message);
+  done("/tenants", `${s(f, "name")} is now in the bed`);
+}
+
+export async function reject(f: FormData) {
+  const { db } = await owner();
+  const { error } = await db.from("signup_requests").update({ status: "rejected", decided_at: new Date().toISOString() })
+    .eq("id", s(f, "id")).eq("status", "pending");
+  if (error) fail("/requests", error.message);
+  done("/requests", "Request rejected");
+}
+
+export async function moveOut(f: FormData) {
+  const { db } = await owner();
+  const { error } = await db.rpc("move_out", { p_tenant: s(f, "id"), p_leave: s(f, "leave") || todayIST() });
+  if (error) fail("/tenants", error.message);
+  done("/tenants", "Leaving date saved");
+}
+
+export async function signOut() {
+  const db = await supabase();
+  await db.auth.signOut();
+  redirect("/login");
+}
