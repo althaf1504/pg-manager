@@ -36,9 +36,13 @@ export default async function Beds({ searchParams }: PageProps<"/">) {
   return (
     <Shell pgName={pg.name} tab="beds" pending={d.waiting} openTickets={d.openTickets} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
       {!d.rooms.length ? (
-        <div className="list"><div className="empty"><h2 style={{ color: "var(--ink)" }}>No rooms yet</h2><p>Add your rooms and beds. Each bed gets its own QR code for tenant sign-up.</p></div>{addForm}</div>
+        <div className="list"><div className="empty"><h2 style={{ color: "var(--ink)" }}>No rooms yet</h2><p>Add your rooms and beds. Your PG gets one sign-up QR where tenants pick a vacant bed, and each bed has its own QR too.</p></div>{addForm}</div>
       ) : (
         <div className="list">
+          <Link href="/qr" className="card row between" style={{ textDecoration: "none", color: "var(--ink)" }}>
+            <span><strong>Sign-up QR for the whole PG</strong><br /><span className="note">Tenants scan one code and pick a vacant bed. Print it for the entrance.</span></span>
+            <span className="btn p">Show QR</span>
+          </Link>
           <div className="rooms">
             {d.rooms.map(r => (
               <div className="card" key={r.id}>
