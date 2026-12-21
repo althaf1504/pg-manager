@@ -67,6 +67,32 @@ export async function moveOut(f: FormData) {
   done("/tenants", "Leaving date saved");
 }
 
+const rentPath = (m: string, k: "ok" | "error", msg: string) =>
+  `/rent?m=${/^\d{4}-\d{2}$/.test(m) ? m : ""}&${k}=${encodeURIComponent(msg)}`;
+
+export async function recordPayment(f: FormData) {
+  const { db } = await owner();
+  const month = s(f, "month"), amount = n(f, "amount"), method = s(f, "method"), paidOn = s(f, "paid_on") || todayIST();
+  if (!/^\d{4}-\d{2}$/.test(month)) redirect(rentPath(month, "error", "Pick a month"));
+  if (amount < 1) redirect(rentPath(month, "error", "Enter the amount paid"));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) redirect(rentPath(month, "error", "Enter the payment date"));
+  const { error } = await db.from("payments").insert({
+    tenant_id: s(f, "tenant"), month, amount, method: ["upi", "cash", "bank", "other"].includes(method) ? method : "other", paid_on: paidOn,
+  });
+  if (error) redirect(rentPath(month, "error", error.message));
+  revalidatePath("/", "layout");
+  redirect(rentPath(month, "ok", `₹${amount.toLocaleString("en-IN")} recorded for ${s(f, "name")}`));
+}
+
+export async function deletePayment(f: FormData) {
+  const { db } = await owner();
+  const month = s(f, "month");
+  const { error } = await db.from("payments").delete().eq("id", s(f, "id"));
+  if (error) redirect(rentPath(month, "error", error.message));
+  revalidatePath("/", "layout");
+  redirect(rentPath(month, "ok", "Payment removed"));
+}
+
 export async function signOut() {
   const db = await supabase();
   await db.auth.signOut();
