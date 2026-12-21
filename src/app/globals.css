@@ -46,3 +46,5 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .sum .total td{font-weight:700;font-size:18px;border-bottom:0}
 .sign{display:flex;justify-content:space-between;gap:24px;margin-top:40px}.sign span{flex:1;border-top:1px solid var(--line);padding-top:6px;color:var(--soft);font-size:13px}
 @media print{.card{background:#fff;color:#000;padding:0}.sub,.note,.kv span,.sign span{color:#444}.sum td{border-color:#ccc}}
+.pill.mid{background:var(--warn)}.pill.done{background:var(--ok)}
+.bed-foot{font-size:13px}

@@ -13,7 +13,7 @@ export default async function Requests({ searchParams }: PageProps<"/requests">)
   if (!user || !pg) redirect("/");
   const d = await load(db);
   return (
-    <Shell pgName={pg.name} tab="requests" pending={d.waiting} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
+    <Shell pgName={pg.name} tab="requests" pending={d.waiting} openTickets={d.openTickets} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
       {d.claims.length > 0 && (
         <div className="list" style={{ marginBottom: 24 }}>
           <h2>UPI payments to confirm</h2>

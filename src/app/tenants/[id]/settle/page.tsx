@@ -25,7 +25,7 @@ export default async function Settle({ params, searchParams }: PageProps<"/tenan
   const pays = (pq.data ?? []).map(p => ({ tenantId: p.tenant_id as string, month: p.month as string, amount: p.amount as number }));
   const s = settle({ id: t.id, join: t.join_date, plan: t.plan, rent: t.rent, rate: t.rate, deposit: t.deposit }, lv, pays, d.today);
   return (
-    <Shell pgName={pg.name} tab="tenants" pending={d.waiting} ok={ok as string} error={(error as string) || tq.error?.message || pq.error?.message}>
+    <Shell pgName={pg.name} tab="tenants" pending={d.waiting} openTickets={d.openTickets} ok={ok as string} error={(error as string) || tq.error?.message || pq.error?.message}>
       <div className="list narrow">
         <Link href="/tenants" className="note">‹ Tenants</Link>
         <div className="card">
