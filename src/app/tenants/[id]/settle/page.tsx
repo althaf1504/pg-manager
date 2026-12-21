@@ -1,0 +1,50 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { ownerContext } from "@/lib/supabase/server";
+import { bedName, fdate, load, type Tenant } from "@/lib/data";
+import { inr, PLANS } from "@/lib/rent";
+import { settle } from "@/lib/settle";
+import Shell from "../../../Shell";
+import SettleForm from "./SettleForm";
+
+export default async function Settle({ params, searchParams }: PageProps<"/tenants/[id]/settle">) {
+  const { id } = await params;
+  const { leave, ok, error } = await searchParams;
+  const { db, user, pg } = await ownerContext();
+  if (!user || !pg) redirect("/");
+  const [d, tq, pq, sq] = await Promise.all([
+    load(db),
+    db.from("tenants").select("*").eq("id", id).eq("pg_id", pg.id).maybeSingle(),
+    db.from("payments").select("tenant_id,month,amount").eq("tenant_id", id),
+    db.from("settlements").select("id").eq("tenant_id", id).maybeSingle(),
+  ]);
+  const t = tq.data as Tenant | null;
+  if (!t) notFound();
+  if (sq.data) redirect(`/settlements/${sq.data.id}`);
+  const lv = typeof leave === "string" && /^\d{4}-\d{2}-\d{2}$/.test(leave) && leave > t.join_date ? leave : t.leave_date ?? d.today;
+  const pays = (pq.data ?? []).map(p => ({ tenantId: p.tenant_id as string, month: p.month as string, amount: p.amount as number }));
+  const s = settle({ id: t.id, join: t.join_date, plan: t.plan, rent: t.rent, rate: t.rate, deposit: t.deposit }, lv, pays, d.today);
+  return (
+    <Shell pgName={pg.name} tab="tenants" pending={d.waiting} ok={ok as string} error={(error as string) || tq.error?.message || pq.error?.message}>
+      <div className="list narrow">
+        <Link href="/tenants" className="note">‹ Tenants</Link>
+        <div className="card">
+          <h2>Settle and move out: {t.name}</h2>
+          <p className="note" style={{ margin: 0 }}>{bedName(t.bed_id ? d.bedIndex.get(t.bed_id) : undefined)} · joined {fdate(t.join_date)} · {PLANS[t.plan]}</p>
+          <form className="row" method="get">
+            <label style={{ flex: "0 1 220px" }}>Leaving date<input type="date" name="leave" defaultValue={lv} min={t.join_date} /></label>
+            <button className="q" style={{ alignSelf: "end" }}>Work out dues</button>
+          </form>
+          <div className="kv">
+            <div><span>Rent up to {fdate(lv)}</span>{inr(s.charged)}</div>
+            <div><span>Paid so far</span>{inr(s.paid)}</div>
+            <div><span>{s.ahead ? "Paid ahead" : "Rent owed"}</span>{inr(s.ahead || s.owed)}</div>
+            <div><span>Deposit held</span>{inr(t.deposit)}</div>
+          </div>
+          <p className="note" style={{ margin: 0 }}>The leaving day itself is not charged. Change the date and press Work out dues to see the effect of notice days.</p>
+        </div>
+        <SettleForm id={t.id} leave={lv} today={d.today} deposit={t.deposit} owed={s.owed} ahead={s.ahead} />
+      </div>
+    </Shell>
+  );
+}

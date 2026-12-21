@@ -8,7 +8,7 @@ import Shell from "../Shell";
 import { deletePayment, recordPayment } from "../actions";
 
 type Pay = { id: string; tenant_id: string; month: string; amount: number; method: string | null; paid_on: string };
-const METHODS: Record<string, string> = { upi: "UPI", cash: "Cash", bank: "Bank transfer", other: "Other" };
+const METHODS: Record<string, string> = { upi: "UPI", cash: "Cash", bank: "Bank transfer", other: "Other", deposit: "From deposit", waived: "Waived at move-out" };
 
 export default async function Rent({ searchParams }: PageProps<"/rent">) {
   const { ok, error, m } = await searchParams;
@@ -31,7 +31,7 @@ export default async function Rent({ searchParams }: PageProps<"/rent">) {
   const isNow = month === d.today.slice(0, 7);
 
   return (
-    <Shell pgName={pg.name} tab="rent" pending={d.pending.length} figs={d.figs} ok={ok as string} error={(error as string) || d.error || tq.error?.message || pq.error?.message}>
+    <Shell pgName={pg.name} tab="rent" pending={d.waiting} figs={d.figs} ok={ok as string} error={(error as string) || d.error || tq.error?.message || pq.error?.message}>
       <div className="row between">
         <div className="row">
           <Link className="btn" href={`/rent?m=${addM(month, -1)}`} aria-label="Previous month">‹</Link>
@@ -92,7 +92,7 @@ export default async function Rent({ searchParams }: PageProps<"/rent">) {
                           <input type="hidden" name="id" value={p.id} />
                           <input type="hidden" name="month" value={month} />
                           <span>{inr(p.amount)} · {METHODS[p.method ?? "other"] ?? p.method} · {fdate(p.paid_on)} · for {monthLabel(p.month)}</span>
-                          <button className="q">Remove</button>
+                          {p.method === "deposit" || p.method === "waived" ? <span className="note">Undo from the settlement receipt</span> : <button className="q">Remove</button>}
                         </form>
                       ))}
                     </div>
