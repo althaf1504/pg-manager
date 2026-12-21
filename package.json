@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/rent.test.ts",
+    "test": "node --experimental-strip-types --test src/lib/rent.test.ts src/lib/dues.test.ts src/lib/settle.test.ts",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {

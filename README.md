@@ -35,4 +35,4 @@ database, puts that tenant in, and rejects the rest, so two approvals at the sam
 
 ## Tests
 - `npm test`: rent maths
-- Database rules: on an empty Postgres 15+, run `psql -f supabase/tests/stub_auth.sql -f supabase/migrations/0001_init.sql -f supabase/migrations/0002_upi_claims_move_tenant.sql -f supabase/tests/signup_test.sql -f supabase/tests/payments_move_test.sql`, then `PSQL="psql ..." supabase/tests/race_test.sh`
+- Database rules: on an empty Postgres 15+, run `psql -f supabase/tests/stub_auth.sql -f supabase/migrations/0001_init.sql -f supabase/migrations/0002_upi_claims_move_tenant.sql -f supabase/migrations/0003_security_hardening.sql -f supabase/tests/signup_test.sql -f supabase/tests/payments_move_test.sql -f supabase/tests/security_test.sql`, then `PSQL="psql ..." supabase/tests/race_test.sh`
