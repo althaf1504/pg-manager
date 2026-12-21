@@ -8,6 +8,11 @@ Web app for PG (paying guest) owners: rooms and beds, tenants, rent plans, and Q
 3. The request appears under **Requests**. The owner picks the rent plan and approves. The tenant is placed in the bed,
    other requests for that bed are rejected, and the bed gets a new QR so the old one stops working.
 
+**One QR for the whole PG.** Each PG also has a single sign-up QR (Beds tab > "Show QR", page `/qr`). The tenant scans it,
+picks one of the currently vacant beds (they see only room, bed and rent, never who lives there), and fills in the same form.
+The request lands under Requests on that bed, exactly like a bed QR request. The owner can replace the PG QR at any time.
+Public functions: `get_pg_signup` and `submit_pg_signup` (`supabase/migrations/0009_pg_signup_qr.sql`).
+
 Tenants never read the database. They can only call two functions, `get_signup_bed` and `submit_signup`, which check the QR token.
 Everything else is locked to the owner by row level security (`supabase/migrations/0001_init.sql`).
 
@@ -29,10 +34,10 @@ database, puts that tenant in, and rejects the rest, so two approvals at the sam
 ## Set up
 1. Create a Supabase project. In the SQL editor, run `supabase/migrations/0001_init.sql`.
 2. In Supabase, go to Authentication > URL Configuration. Set the Site URL to your app address, and add `<your app>/auth/confirm` as a redirect URL.
-3. Also run `supabase/migrations/0002_upi_claims_move_tenant.sql`.
+3. Also run the other files in `supabase/migrations/` in order (0002 to 0009).
 4. Copy `.env.example` to `.env.local` and fill it in from Supabase Settings > API (the publishable key, never the secret key).
 5. Run `npm install` and then `npm run dev`.
 
 ## Tests
 - `npm test`: rent maths
-- Database rules: on an empty Postgres 15+, run `psql -f supabase/tests/stub_auth.sql -f supabase/migrations/0001_init.sql -f supabase/migrations/0002_upi_claims_move_tenant.sql -f supabase/migrations/0003_security_hardening.sql -f supabase/tests/signup_test.sql -f supabase/tests/payments_move_test.sql -f supabase/tests/security_test.sql`, then `PSQL="psql ..." supabase/tests/race_test.sh`
+- Database rules: on an empty Postgres 15+, run `psql -f supabase/tests/stub_auth.sql -f supabase/migrations/0001_init.sql -f supabase/migrations/0002_upi_claims_move_tenant.sql -f supabase/migrations/0003_security_hardening.sql -f supabase/tests/signup_test.sql -f supabase/tests/payments_move_test.sql -f supabase/tests/security_test.sql`, then the remaining migrations (0004 to 0009) and `supabase/tests/0*_test.sql` in order, then `PSQL="psql ..." supabase/tests/race_test.sh`

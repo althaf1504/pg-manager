@@ -101,3 +101,11 @@ export async function signOut() {
   (await cookies()).delete(PG_COOKIE);
   redirect("/login");
 }
+
+export async function replacePgQr() {
+  const { db, pg } = await owner();
+  if (!pg) return fail("/", "Create your PG first");
+  const { error } = await db.from("pgs").update({ signup_token: randomBytes(12).toString("hex") }).eq("id", pg.id);
+  if (error) fail("/qr", error.message);
+  done("/qr", "New PG QR made. The old one no longer works.");
+}
