@@ -14,7 +14,7 @@ export async function supabase() {
   });
 }
 
-/* late_fee and remind_days_before come from migration 0009; they are optional so the app still
+/* late_fee and remind_days_before come from migration 0010; they are optional so the app still
    works on a database that hasn't had it yet ("*" below returns whatever columns exist). */
 export type Pg = { id: string; name: string; due_day: number; upi_id: string | null; late_fee?: number; remind_days_before?: number };
 /* The cookie that remembers which of the owner's PGs is open. It only chooses among PGs the owner's
