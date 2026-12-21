@@ -5,6 +5,7 @@ import { addM, inr, todayIST } from "@/lib/rent";
 import { monthLabel } from "@/lib/dues";
 import Shell from "../Shell";
 import { addPg, savePgSettings, switchPg } from "../pg-actions";
+import { saveReminderSettings } from "../reminder-actions";
 
 /* All of the owner's PGs side by side, PG settings, and adding another PG. */
 export default async function Pgs({ searchParams }: PageProps<"/pgs">) {
@@ -67,6 +68,13 @@ export default async function Pgs({ searchParams }: PageProps<"/pgs">) {
           <label>PG name<input name="name" required maxLength={80} defaultValue={pg.name} /></label>
           <label>Rent due day for calendar-month plans (1 to 28)<input name="due_day" type="number" min={1} max={28} required defaultValue={pg.due_day} /></label>
           <p className="note" style={{ margin: 0 }}>Tenants on &quot;due on join day&quot; pay on their own join date instead. The UPI ID is on the Beds tab.</p>
+          <button className="p">Save</button>
+        </form>
+        <form action={saveReminderSettings} className="card">
+          <h3>Rent reminders</h3>
+          <label>Late fee mentioned in reminders (₹, 0 for none)<input name="late_fee" type="number" min={0} max={100000} required defaultValue={pg.late_fee ?? 0} /></label>
+          <label>Heads-up this many days before rent is due (0 to 10)<input name="remind_days_before" type="number" min={0} max={10} required defaultValue={pg.remind_days_before ?? 3} /></label>
+          <p className="note" style={{ margin: 0 }}>The late fee only appears in the message. It isn&apos;t added to the tenant&apos;s rent; record it as a payment if you collect it.</p>
           <button className="p">Save</button>
         </form>
         <form action={addPg} className="card">
