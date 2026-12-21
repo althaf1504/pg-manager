@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { signOut } from "./actions";
 
-type Props = { pgName: string; tab: "beds" | "requests" | "tenants" | "rent" | "complaints"; pending: number; openTickets?: number; figs?: [string, number, boolean?][];
+type Props = { pgName: string; tab: "beds" | "requests" | "tenants" | "rent" | "complaints" | "money"; pending: number; openTickets?: number; figs?: [string, number, boolean?][];
   ok?: string; error?: string; children: React.ReactNode };
 
 export default function Shell({ pgName, tab, pending, openTickets = 0, figs = [], ok, error, children }: Props) {
@@ -16,6 +16,7 @@ export default function Shell({ pgName, tab, pending, openTickets = 0, figs = []
         <Link href="/requests" className={tab === "requests" ? "on" : ""}>Requests {pending > 0 && <span className="pill">{pending}</span>}</Link>
         <Link href="/tenants" className={tab === "tenants" ? "on" : ""}>Tenants</Link>
         <Link href="/rent" className={tab === "rent" ? "on" : ""}>Rent</Link>
+        <Link href="/money" className={tab === "money" ? "on" : ""}>Profit</Link>
         <Link href="/complaints" className={tab === "complaints" ? "on" : ""}>Complaints {openTickets > 0 && <span className="pill">{openTickets}</span>}</Link>
         <form action={signOut} style={{ marginLeft: "auto" }}><button className="q">Sign out</button></form>
       </nav>

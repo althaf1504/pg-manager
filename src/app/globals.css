@@ -48,3 +48,5 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 @media print{.card{background:#fff;color:#000;padding:0}.sub,.note,.kv span,.sign span{color:#444}.sum td{border-color:#ccc}}
 .pill.mid{background:var(--warn)}.pill.done{background:var(--ok)}
 .bed-foot{font-size:13px}
+.trend thead td{color:var(--soft);font-size:13px}.trend td:not(:first-child){text-align:right}.trend tr.cur td{font-weight:600}.trend .neg{color:var(--bad)}
+.bar{display:grid;gap:2px;margin-top:4px;max-width:200px}.bar i{display:block;height:4px;border-radius:2px;background:var(--ok)}.bar i.out{background:var(--rose)}
