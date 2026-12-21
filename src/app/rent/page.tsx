@@ -8,19 +8,19 @@ import Shell from "../Shell";
 import { deletePayment, recordPayment } from "../actions";
 
 type Pay = { id: string; tenant_id: string; month: string; amount: number; method: string | null; paid_on: string };
-const METHODS: Record<string, string> = { upi: "UPI", cash: "Cash", bank: "Bank transfer", other: "Other" };
+const METHODS: Record<string, string> = { upi: "UPI", cash: "Cash", bank: "Bank transfer", other: "Other", deposit: "From deposit", waived: "Waived at move-out" };
 
 export default async function Rent({ searchParams }: PageProps<"/rent">) {
   const { ok, error, m } = await searchParams;
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
-  const d = await load(db);
+  const d = await load(db, pg.id);
   const month = typeof m === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : d.today.slice(0, 7);
   const [tq, pq] = await Promise.all([
-    db.from("tenants").select("*").order("name"),
-    db.from("payments").select("id,tenant_id,month,amount,method,paid_on").order("paid_on", { ascending: false }),
+    db.from("tenants").select("*").eq("pg_id", pg.id).order("name"),
+    db.from("payments").select("id,tenant_id,month,amount,method,paid_on,tenants!inner(pg_id)").eq("tenants.pg_id", pg.id).order("paid_on", { ascending: false }),
   ]);
-  const tenants = (tq.data ?? []) as Tenant[], pays = (pq.data ?? []) as Pay[];
+  const tenants = (tq.data ?? []) as Tenant[], pays = (pq.data ?? []) as unknown as Pay[];
   const ledgerPays: Payment[] = pays.map(p => ({ tenantId: p.tenant_id, month: p.month, amount: p.amount }));
   const rows = tenants.map(t => {
     const stay = { id: t.id, join: t.join_date, leave: t.leave_date, plan: t.plan, rent: t.rent, rate: t.rate };
@@ -31,7 +31,7 @@ export default async function Rent({ searchParams }: PageProps<"/rent">) {
   const isNow = month === d.today.slice(0, 7);
 
   return (
-    <Shell pgName={pg.name} tab="rent" pending={d.pending.length} figs={d.figs} ok={ok as string} error={(error as string) || d.error || tq.error?.message || pq.error?.message}>
+    <Shell pgName={pg.name} tab="rent" pending={d.waiting} openTickets={d.openTickets} figs={d.figs} ok={ok as string} error={(error as string) || d.error || tq.error?.message || pq.error?.message}>
       <div className="row between">
         <div className="row">
           <Link className="btn" href={`/rent?m=${addM(month, -1)}`} aria-label="Previous month">‹</Link>
@@ -92,7 +92,7 @@ export default async function Rent({ searchParams }: PageProps<"/rent">) {
                           <input type="hidden" name="id" value={p.id} />
                           <input type="hidden" name="month" value={month} />
                           <span>{inr(p.amount)} · {METHODS[p.method ?? "other"] ?? p.method} · {fdate(p.paid_on)} · for {monthLabel(p.month)}</span>
-                          <button className="q">Remove</button>
+                          {p.method === "deposit" || p.method === "waived" ? <span className="note">Undo from the settlement receipt</span> : <button className="q">Remove</button>}
                         </form>
                       ))}
                     </div>

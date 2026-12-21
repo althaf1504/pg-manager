@@ -21,7 +21,7 @@ export default async function Beds({ searchParams }: PageProps<"/">) {
       </form>
     </main>
   );
-  const d = await load(db);
+  const d = await load(db, pg.id);
   const addForm = (
     <form action={addRoom} className="card">
       <h3>Add a room</h3>
@@ -34,7 +34,7 @@ export default async function Beds({ searchParams }: PageProps<"/">) {
     </form>
   );
   return (
-    <Shell pgName={pg.name} tab="beds" pending={d.waiting} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
+    <Shell pgName={pg.name} tab="beds" pending={d.waiting} openTickets={d.openTickets} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
       {!d.rooms.length ? (
         <div className="list"><div className="empty"><h2 style={{ color: "var(--ink)" }}>No rooms yet</h2><p>Add your rooms and beds. Each bed gets its own QR code for tenant sign-up.</p></div>{addForm}</div>
       ) : (
@@ -43,6 +43,7 @@ export default async function Beds({ searchParams }: PageProps<"/">) {
             {d.rooms.map(r => (
               <div className="card" key={r.id}>
                 <div className="row between"><h3>Room {r.name}</h3><span className="note">{r.beds.filter(b => !d.tenantOn.has(b.id)).length} of {r.beds.length} free</span></div>
+                {(d.openByRoom.get(r.id) ?? 0) > 0 && <Link className="bed-foot" href={`/complaints?room=${r.id}`}>{d.openByRoom.get(r.id)} open complaint{d.openByRoom.get(r.id)! > 1 ? "s" : ""}</Link>}
                 <div className="beds">
                   {r.beds.map(b => {
                     const t = d.tenantOn.get(b.id), p = d.pending.filter(x => x.bed_id === b.id).length;
