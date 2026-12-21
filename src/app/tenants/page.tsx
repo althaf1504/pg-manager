@@ -87,10 +87,10 @@ function PayLink({ t, base, pg }: { t: { id: string; name: string; phone: string
   if (!t.pay_token) return null;
   const url = `${base}/pay/${t.pay_token}`;
   const digits = t.phone.replace(/\D/g, "");
-  const wa = `https://wa.me/${digits.length === 10 ? "91" + digits : digits}?text=${encodeURIComponent(`Hi ${t.name}, here is your rent link for ${pg}. Pay by UPI and enter the reference number there: ${url}`)}`;
+  const wa = `https://wa.me/${digits.length === 10 ? "91" + digits : digits}?text=${encodeURIComponent(`Hi ${t.name}, here is your page for ${pg}. See your rent, pay by UPI and check your payments here: ${url}`)}`;
   return (
     <div className="row">
-      <span className="note" style={{ overflowWrap: "anywhere", flex: "1 1 260px" }}>Pay link: {url}</span>
+      <span className="note" style={{ overflowWrap: "anywhere", flex: "1 1 260px" }}>Tenant page (rent, payments): {url}</span>
       <a className="btn" href={wa} target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>
       <form action={newPayLink}><input type="hidden" name="id" value={t.id} /><button className="q">New link</button></form>
     </div>

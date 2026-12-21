@@ -1,70 +1,130 @@
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase/server";
-import { addM, inr, ledger, todayIST, type Plan } from "@/lib/rent";
+import { fdate } from "@/lib/data";
+import { addM, inr, PLANS, todayIST, type Plan } from "@/lib/rent";
+import { dues, monthLabel, ordinal } from "@/lib/dues";
 import { submitClaim } from "./actions";
 
-export const metadata: Metadata = { title: "Pay rent", robots: { index: false } };
+export const metadata: Metadata = { title: "My stay", robots: { index: false } };
 
-type Info = { name: string; pg_name: string; upi_id: string | null; room: string | null; bed: string | null; join: string; leave: string | null;
-  plan: Plan; rent: number; rate: number; payments: { month: string; amount: number }[]; pending: { month: string; amount: number; utr: string }[] };
+type Settlement = { leave: string; deposit: number; rent_charged: number; rent_paid: number; waived: number; deductions: number;
+  note: string | null; refund: number; refund_method: string | null; refunded_on: string | null };
+type Info = { name: string; pg_name: string; upi_id: string | null; due_day?: number; room: string | null; bed: string | null; join: string; leave: string | null;
+  plan: Plan; rent: number; rate: number; deposit?: number;
+  payments: { month: string; amount: number; method?: string | null; paid_on?: string }[];
+  pending: { month: string; amount: number; utr: string }[];
+  rejected?: { month: string; amount: number; utr: string }[];
+  settlement?: Settlement | null };
 
-const monthName = (ym: string) => new Date(ym + "-01T00:00:00Z").toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+const METHODS: Record<string, string> = { upi: "UPI", cash: "Cash", bank: "Bank transfer", other: "Other", deposit: "From deposit", waived: "Waived by owner" };
 
-export default async function Pay({ params, searchParams }: PageProps<"/pay/[token]">) {
+/* The tenant's own page, opened from the private link the owner sends. No login: the link is the key,
+   and the owner can replace it from the Tenants page if it leaks. */
+export default async function MyStay({ params, searchParams }: PageProps<"/pay/[token]">) {
   const { token } = await params;
   const { sent, error } = await searchParams;
   const db = await supabase();
   const { data } = /^[0-9a-f]{24}$/.test(token) ? await db.rpc("get_pay_info", { p_token: token }) : { data: null };
   const t = data as Info | null;
-  if (!t) return <main className="narrow"><div className="card"><h1>This payment link is not active</h1><p className="sub">Ask your PG owner for a new link.</p></div></main>;
+  if (!t) return <main className="narrow"><div className="card"><h1>This link is not active</h1><p className="sub">Ask your PG owner for a new link.</p></div></main>;
 
   const today = todayIST(), ym = today.slice(0, 7);
   const stay = { id: "me", join: t.join, leave: t.leave, plan: t.plan, rent: t.rent, rate: t.rate };
-  const pays = t.payments.map(p => ({ tenantId: "me", ...p }));
-  const l = ledger(stay, ym, pays, today);
+  const pays = t.payments.map(p => ({ tenantId: "me", month: p.month, amount: p.amount }));
+  const l = dues(stay, ym, pays, today, t.due_day ?? 5);
   const waiting = t.pending.reduce((a, p) => a + p.amount, 0);
   const toPay = Math.max(0, l.balance - waiting);
   const months: string[] = [];
   for (let m = t.join.slice(0, 7), i = 0; m <= ym && i < 24; m = addM(m, 1), i++) months.unshift(m);
   const upiLink = t.upi_id && toPay > 0
-    ? `upi://pay?pa=${encodeURIComponent(t.upi_id)}&pn=${encodeURIComponent(t.pg_name)}&am=${toPay}&cu=INR&tn=${encodeURIComponent("Rent " + monthName(ym))}` : null;
+    ? `upi://pay?pa=${encodeURIComponent(t.upi_id)}&pn=${encodeURIComponent(t.pg_name)}&am=${toPay}&cu=INR&tn=${encodeURIComponent("Rent " + monthLabel(ym))}` : null;
+  const s = t.settlement;
 
   return (
     <main className="narrow">
-      <div className="card">
-        <div><h1>Pay rent</h1><p className="sub">{t.name} · {t.pg_name}{t.room ? ` · Room ${t.room}, bed ${t.bed}` : ""}</p></div>
+      <div className="list">
+        <div><h1>My stay</h1><p className="sub" style={{ margin: 0 }}>{t.name} · {t.pg_name}{t.room ? ` · Room ${t.room}, bed ${t.bed}` : ""}</p></div>
+        <nav aria-label="Sections" style={{ margin: 0 }}>
+          <a href="#pay">Pay rent</a><a href="#history">Payments</a><a href="#details">My details</a>
+        </nav>
         {sent && <p className="ok" role="status">Sent. The owner will confirm it after checking their UPI app.</p>}
         {error && <p className="err" role="alert">{String(error)}</p>}
-        <div className="kv">
-          <div><span>Due for {monthName(ym)}</span>{inr(l.due)}</div>
-          <div><span>From earlier months</span>{inr(l.earlier)}</div>
-          <div><span>Paid this month</span>{inr(l.paid)}</div>
-          <div><span>Waiting for owner to confirm</span>{inr(waiting)}</div>
-        </div>
-        <p style={{ fontSize: 22, margin: 0 }}>To pay now: <strong style={{ color: "var(--rose)" }}>{inr(toPay)}</strong></p>
-        {t.upi_id ? (
-          <>
-            <p className="note" style={{ margin: 0 }}>Pay to UPI ID <strong style={{ color: "var(--ink)" }}>{t.upi_id}</strong> from any UPI app.</p>
-            {upiLink && <a className="btn p" href={upiLink} style={{ justifyContent: "center" }}>Open UPI app to pay {inr(toPay)}</a>}
-          </>
-        ) : <p className="note">Your owner hasn&apos;t added a UPI ID yet. Pay them the way you usually do, then enter the reference below.</p>}
-      </div>
 
-      <form action={submitClaim} className="card" style={{ marginTop: 16 }}>
-        <h2>Already paid? Tell the owner</h2>
-        <input type="hidden" name="token" value={token} />
-        <label>UPI reference number (12 digits, called UTR or UPI Ref No. in your app)
-          <input name="utr" required inputMode="numeric" pattern="[0-9 ]{12,14}" maxLength={14} autoComplete="off" />
-        </label>
-        <div className="grid">
-          <label>Amount paid (₹)<input name="amount" type="number" min={1} required defaultValue={toPay || undefined} /></label>
-          <label>Paid on<input name="paid_on" type="date" required defaultValue={today} max={today} /></label>
-          <label>For the month<select name="month" defaultValue={ym}>{months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}</select></label>
+        {s && (
+          <div className="card">
+            <h2>Move-out settlement</h2>
+            <div className="kv">
+              <div><span>Left on</span>{fdate(s.leave)}</div>
+              <div><span>Deposit</span>{inr(s.deposit)}</div>
+              <div><span>Rent dues taken from deposit</span>{inr(Math.max(0, s.rent_charged - s.rent_paid - s.waived))}</div>
+              <div><span>Deductions</span>{inr(s.deductions)}{s.note ? ` (${s.note})` : ""}</div>
+            </div>
+            <p style={{ fontSize: 20, margin: 0 }}>{s.refund >= 0 ? <>Refund to you: <strong>{inr(s.refund)}</strong></> : <>You still owe: <strong style={{ color: "var(--rose)" }}>{inr(-s.refund)}</strong></>}</p>
+            {s.refund > 0 && <p className="note" style={{ margin: 0 }}>{s.refunded_on ? `Paid by ${METHODS[s.refund_method ?? "other"]} on ${fdate(s.refunded_on)}.` : "The owner hasn't marked the refund as paid yet."}</p>}
+          </div>
+        )}
+
+        <div className="card" id="pay">
+          <h2>Rent</h2>
+          <div className="kv">
+            <div><span>Due for {monthLabel(ym)}</span>{inr(l.due)}{t.plan !== "daily" && l.due > 0 && <> · by the {ordinal(l.day)}</>}</div>
+            <div><span>From earlier months</span>{l.earlier < 0 ? `${inr(-l.earlier)} paid ahead` : inr(l.earlier)}</div>
+            <div><span>Paid this month</span>{inr(l.paid)}</div>
+            <div><span>Waiting for owner to confirm</span>{inr(waiting)}</div>
+          </div>
+          <p style={{ fontSize: 22, margin: 0 }}>To pay now: <strong style={{ color: toPay ? "var(--rose)" : "var(--ok)" }}>{toPay ? inr(toPay) : "Nothing, you're paid up"}</strong>
+            {l.late && toPay > 0 && <> <span className="pill">Late</span></>}</p>
+          {t.upi_id ? (
+            <>
+              <p className="note" style={{ margin: 0 }}>Pay to UPI ID <strong style={{ color: "var(--ink)" }}>{t.upi_id}</strong> from any UPI app.</p>
+              {upiLink && <a className="btn p" href={upiLink} style={{ justifyContent: "center" }}>Open UPI app to pay {inr(toPay)}</a>}
+            </>
+          ) : <p className="note" style={{ margin: 0 }}>Your owner hasn&apos;t added a UPI ID yet. Pay them the way you usually do, then enter the reference below.</p>}
         </div>
-        <button className="p">Send to owner</button>
-        <p className="note" style={{ margin: 0 }}>It counts as paid once the owner confirms the money reached them.</p>
-        {t.pending.length > 0 && <p className="note" style={{ margin: 0 }}>Waiting: {t.pending.map(p => `${inr(p.amount)} (ref ending ${p.utr.slice(-4)})`).join(", ")}</p>}
-      </form>
+
+        <form action={submitClaim} className="card">
+          <h2>Already paid? Tell the owner</h2>
+          <input type="hidden" name="token" value={token} />
+          <label>UPI reference number (12 digits, called UTR or UPI Ref No. in your app)
+            <input name="utr" required inputMode="numeric" pattern="[0-9 ]{12,14}" maxLength={14} autoComplete="off" />
+          </label>
+          <div className="grid">
+            <label>Amount paid (₹)<input name="amount" type="number" min={1} required defaultValue={toPay || undefined} /></label>
+            <label>Paid on<input name="paid_on" type="date" required defaultValue={today} max={today} /></label>
+            <label>For the month<select name="month" defaultValue={ym}>{months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>
+          </div>
+          <button className="p">Send to owner</button>
+          <p className="note" style={{ margin: 0 }}>It counts as paid once the owner confirms the money reached them.</p>
+          {t.pending.length > 0 && <p className="note" style={{ margin: 0 }}>Waiting: {t.pending.map(p => `${inr(p.amount)} (ref ending ${p.utr.slice(-4)})`).join(", ")}</p>}
+          {(t.rejected ?? []).length > 0 && <p className="err" style={{ margin: 0 }}>The owner did not find these in their UPI app: {t.rejected!.map(p => `${inr(p.amount)} (ref ending ${p.utr.slice(-4)})`).join(", ")}. Check the reference number and send it again, or talk to the owner.</p>}
+        </form>
+
+        <div className="card" id="history">
+          <h2>Payment history</h2>
+          {!t.payments.length ? <p className="note" style={{ margin: 0 }}>No payments recorded yet.</p> : (
+            <table className="sum">
+              <tbody>
+                {t.payments.map((p, i) => (
+                  <tr key={i}><td>{p.paid_on ? fdate(p.paid_on) : ""} · {METHODS[p.method ?? "other"] ?? p.method}<br /><span className="note">for {monthLabel(p.month)}</span></td><td>{inr(p.amount)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div className="card" id="details">
+          <h2>My details</h2>
+          <div className="kv">
+            <div><span>Joined</span>{fdate(t.join)}</div>
+            {t.leave && <div><span>Leaving</span>{fdate(t.leave)}</div>}
+            <div><span>Rent plan</span>{PLANS[t.plan]}</div>
+            <div><span>Rent</span>{t.plan === "daily" ? `${inr(t.rate)}/day` : `${inr(t.rent)}/month`}</div>
+            {t.deposit !== undefined && <div><span>Deposit</span>{inr(t.deposit)}</div>}
+          </div>
+          <p className="note" style={{ margin: 0 }}>Something wrong here? Ask your PG owner to correct it.</p>
+        </div>
+        <p className="note">Keep this link private. Anyone with it can see this page. If you think someone else has it, ask the owner for a new one.</p>
+      </div>
     </main>
   );
 }
