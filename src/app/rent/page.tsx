@@ -14,13 +14,13 @@ export default async function Rent({ searchParams }: PageProps<"/rent">) {
   const { ok, error, m } = await searchParams;
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
-  const d = await load(db);
+  const d = await load(db, pg.id);
   const month = typeof m === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : d.today.slice(0, 7);
   const [tq, pq] = await Promise.all([
-    db.from("tenants").select("*").order("name"),
-    db.from("payments").select("id,tenant_id,month,amount,method,paid_on").order("paid_on", { ascending: false }),
+    db.from("tenants").select("*").eq("pg_id", pg.id).order("name"),
+    db.from("payments").select("id,tenant_id,month,amount,method,paid_on,tenants!inner(pg_id)").eq("tenants.pg_id", pg.id).order("paid_on", { ascending: false }),
   ]);
-  const tenants = (tq.data ?? []) as Tenant[], pays = (pq.data ?? []) as Pay[];
+  const tenants = (tq.data ?? []) as Tenant[], pays = (pq.data ?? []) as unknown as Pay[];
   const ledgerPays: Payment[] = pays.map(p => ({ tenantId: p.tenant_id, month: p.month, amount: p.amount }));
   const rows = tenants.map(t => {
     const stay = { id: t.id, join: t.join_date, leave: t.leave_date, plan: t.plan, rent: t.rent, rate: t.rate };

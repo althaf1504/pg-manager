@@ -13,7 +13,7 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
   const [d, past] = await Promise.all([
-    load(db),
+    load(db, pg.id),
     // tenants who have left (or are leaving), newest first, with their settlement if there is one
     db.from("tenants").select("id,name,leave_date,settlements(id,refund,refunded_on)").eq("pg_id", pg.id)
       .not("leave_date", "is", null).order("leave_date", { ascending: false }).limit(40),

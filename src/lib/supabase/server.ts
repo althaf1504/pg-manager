@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
@@ -13,10 +14,19 @@ export async function supabase() {
   });
 }
 
-/* The signed-in owner and their PG, or a redirect to sign in. */
-export async function ownerContext() {
+export type Pg = { id: string; name: string; due_day: number; upi_id: string | null };
+/* The cookie that remembers which of the owner's PGs is open. It only chooses among PGs the owner's
+   own query returned, so a forged value can't open anyone else's PG. */
+export const PG_COOKIE = "pg";
+
+/* The signed-in owner, all their PGs, and the one that is open. Cached for one request, so the
+   page and the Shell around it share one lookup. */
+export const ownerContext = cache(async () => {
   const db = await supabase();
   const { data: { user } } = await db.auth.getUser();
-  const { data: pg } = user ? await db.from("pgs").select("id,name,due_day,upi_id").limit(1).maybeSingle() : { data: null };
-  return { db, user, pg };
-}
+  const { data } = user ? await db.from("pgs").select("id,name,due_day,upi_id").order("created_at") : { data: null };
+  const pgs = (data ?? []) as Pg[];
+  const want = (await cookies()).get(PG_COOKIE)?.value;
+  const pg = pgs.find(p => p.id === want) ?? pgs[0] ?? null;
+  return { db, user, pg, pgs };
+});

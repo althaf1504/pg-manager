@@ -2,7 +2,8 @@
 import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { ownerContext, supabase } from "@/lib/supabase/server";
+import { cookies } from "next/headers";
+import { ownerContext, PG_COOKIE, supabase } from "@/lib/supabase/server";
 import { todayIST } from "@/lib/rent";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -18,8 +19,9 @@ async function owner() {
 
 export async function createPg(f: FormData) {
   const { db } = await owner();
-  const { error } = await db.from("pgs").insert({ name: s(f, "name") || "My PG" });
+  const { data, error } = await db.from("pgs").insert({ name: s(f, "name") || "My PG" }).select("id").single();
   if (error) fail("/", error.message);
+  (await cookies()).set(PG_COOKIE, data!.id, { path: "/", httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 365 });
   done("/");
 }
 
@@ -96,5 +98,6 @@ export async function deletePayment(f: FormData) {
 export async function signOut() {
   const db = await supabase();
   await db.auth.signOut();
+  (await cookies()).delete(PG_COOKIE);
   redirect("/login");
 }

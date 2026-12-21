@@ -14,7 +14,7 @@ export default async function Money({ searchParams }: PageProps<"/money">) {
   const { ok, error, m } = await searchParams;
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
-  const d = await load(db);
+  const d = await load(db, pg.id);
   const month = typeof m === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : d.today.slice(0, 7);
   const first = addM(month, -5), from = first + "-01", to = addM(month, 1) + "-01";
   const [pq, eq, sq] = await Promise.all([

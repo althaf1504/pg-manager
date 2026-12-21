@@ -15,7 +15,7 @@ export default async function Complaints({ searchParams }: PageProps<"/complaint
     .eq("pg_id", pg.id).order("created_at", { ascending: false }).limit(200);
   if (!all) q = q.neq("status", "resolved");
   if (typeof room === "string" && /^[0-9a-f-]{36}$/.test(room)) q = q.eq("room_id", room);
-  const [d, tq] = await Promise.all([load(db), q]);
+  const [d, tq] = await Promise.all([load(db, pg.id), q]);
   const tickets = (tq.data ?? []) as unknown as Ticket[];
   const roomName = new Map(d.rooms.map(r => [r.id, r.name]));
   // group by room, rooms in their usual order, common area last
