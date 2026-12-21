@@ -5,6 +5,7 @@ import { load } from "@/lib/data";
 import { inr } from "@/lib/rent";
 import Shell from "./Shell";
 import { addRoom, createPg } from "./actions";
+import { saveUpi } from "./owner-actions";
 
 export default async function Beds({ searchParams }: PageProps<"/">) {
   const { ok, error } = await searchParams;
@@ -33,7 +34,7 @@ export default async function Beds({ searchParams }: PageProps<"/">) {
     </form>
   );
   return (
-    <Shell pgName={pg.name} tab="beds" pending={d.pending.length} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
+    <Shell pgName={pg.name} tab="beds" pending={d.waiting} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
       {!d.rooms.length ? (
         <div className="list"><div className="empty"><h2 style={{ color: "var(--ink)" }}>No rooms yet</h2><p>Add your rooms and beds. Each bed gets its own QR code for tenant sign-up.</p></div>{addForm}</div>
       ) : (
@@ -58,6 +59,12 @@ export default async function Beds({ searchParams }: PageProps<"/">) {
             ))}
           </div>
           <details><summary>Add another room</summary>{addForm}</details>
+          <details open={!pg.upi_id}><summary>{pg.upi_id ? `UPI ID for rent: ${pg.upi_id}` : "Add your UPI ID so tenants can pay rent"}</summary>
+            <form action={saveUpi} className="card">
+              <p className="note" style={{ margin: 0 }}>Tenants pay this UPI ID directly, with no gateway and no fee, then send you the 12-digit reference to confirm.</p>
+              <div className="row"><input name="upi" defaultValue={pg.upi_id ?? ""} placeholder="yourname@okaxis" style={{ flex: "1 1 220px" }} /><button className="p">Save</button></div>
+            </form>
+          </details>
         </div>
       )}
     </Shell>

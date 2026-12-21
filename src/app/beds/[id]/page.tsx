@@ -19,7 +19,7 @@ export default async function BedPage({ params, searchParams }: PageProps<"/beds
   const url = `${await origin()}/join/${x.bed.signup_token}`;
   const qr = t ? null : await QRCode.toDataURL(url, { width: 480, margin: 1, errorCorrectionLevel: "M" });
   return (
-    <Shell pgName={pg.name} tab="beds" pending={d.pending.length} ok={ok as string} error={error as string}>
+    <Shell pgName={pg.name} tab="beds" pending={d.waiting} ok={ok as string} error={error as string}>
       <div className="card narrow">
         <h2>{bedName(x)}</h2>
         {t ? (

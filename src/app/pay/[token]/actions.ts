@@ -1,0 +1,18 @@
+"use server";
+import { redirect } from "next/navigation";
+import { supabase } from "@/lib/supabase/server";
+
+export async function submitClaim(f: FormData) {
+  const token = String(f.get("token") ?? "");
+  if (!/^[0-9a-f]{24}$/.test(token)) redirect("/pay/invalid");
+  const utr = String(f.get("utr") ?? "").replace(/\s/g, "");
+  const back = (q: string): never => redirect(`/pay/${token}?${q}`);
+  if (!/^\d{12}$/.test(utr)) back("error=" + encodeURIComponent("The UPI reference number has exactly 12 digits. Find it in your UPI app's payment details."));
+  const month = String(f.get("month") ?? "");
+  const amount = Math.round(Number(f.get("amount")) || 0);
+  if (!/^\d{4}-\d{2}$/.test(month) || amount < 1) back("error=" + encodeURIComponent("Enter the amount you paid."));
+  const db = await supabase();
+  const { error } = await db.rpc("submit_payment_claim", { p_token: token, p_month: month, p_amount: amount, p_utr: utr, p_paid_on: String(f.get("paid_on") ?? "") });
+  if (error) back("error=" + encodeURIComponent(error.code === "P0001" ? error.message : "Could not send. Check the amount and date."));
+  back("sent=1");
+}
