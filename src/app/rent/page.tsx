@@ -31,7 +31,7 @@ export default async function Rent({ searchParams }: PageProps<"/rent">) {
   const isNow = month === d.today.slice(0, 7);
 
   return (
-    <Shell pgName={pg.name} tab="rent" pending={d.waiting} figs={d.figs} ok={ok as string} error={(error as string) || d.error || tq.error?.message || pq.error?.message}>
+    <Shell pgName={pg.name} tab="rent" pending={d.waiting} openTickets={d.openTickets} figs={d.figs} ok={ok as string} error={(error as string) || d.error || tq.error?.message || pq.error?.message}>
       <div className="row between">
         <div className="row">
           <Link className="btn" href={`/rent?m=${addM(month, -1)}`} aria-label="Previous month">‹</Link>

@@ -16,3 +16,15 @@ export async function submitClaim(f: FormData) {
   if (error) back("error=" + encodeURIComponent(error.code === "P0001" ? error.message : "Could not send. Check the amount and date."));
   back("sent=1");
 }
+
+export async function raiseComplaint(f: FormData) {
+  const token = String(f.get("token") ?? "");
+  if (!/^[0-9a-f]{24}$/.test(token)) redirect("/pay/invalid");
+  const back = (q: string): never => redirect(`/pay/${token}?${q}#complaints`);
+  const category = String(f.get("category") ?? ""), description = String(f.get("description") ?? "").trim();
+  if (description.length < 3) back("error=" + encodeURIComponent("Describe the problem in a few words."));
+  const db = await supabase();
+  const { error } = await db.rpc("submit_ticket", { p_token: token, p_category: category, p_description: description.slice(0, 1000) });
+  if (error) back("error=" + encodeURIComponent(error.code === "P0001" ? error.message : "Could not send. Pick what kind of problem it is."));
+  back("raised=1");
+}

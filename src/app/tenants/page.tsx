@@ -24,7 +24,7 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
   const base = await origin();
   const vacant = d.rooms.flatMap(r => r.beds.filter(b => !d.tenantOn.has(b.id)).map(b => ({ id: b.id, label: `Room ${r.name}, bed ${b.label} (${inr(r.rent)}/mo)` })));
   return (
-    <Shell pgName={pg.name} tab="tenants" pending={d.waiting} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
+    <Shell pgName={pg.name} tab="tenants" pending={d.waiting} openTickets={d.openTickets} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
       {!d.current.length ? (
         <div className="empty"><h2 style={{ color: "var(--ink)" }}>No tenants yet</h2><p>Approved tenants appear here with their bed and rent plan.</p></div>
       ) : (

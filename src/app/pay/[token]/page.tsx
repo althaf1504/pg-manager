@@ -3,7 +3,8 @@ import { supabase } from "@/lib/supabase/server";
 import { fdate } from "@/lib/data";
 import { addM, inr, PLANS, todayIST, type Plan } from "@/lib/rent";
 import { dues, monthLabel, ordinal } from "@/lib/dues";
-import { submitClaim } from "./actions";
+import { CATEGORIES, STATUS } from "@/lib/tickets";
+import { raiseComplaint, submitClaim } from "./actions";
 
 export const metadata: Metadata = { title: "My stay", robots: { index: false } };
 
@@ -16,16 +17,19 @@ type Info = { name: string; pg_name: string; upi_id: string | null; due_day?: nu
   rejected?: { month: string; amount: number; utr: string }[];
   settlement?: Settlement | null };
 
+type MyTicket = { category: string; description: string; status: string; owner_note: string | null; created_at: string };
+
 const METHODS: Record<string, string> = { upi: "UPI", cash: "Cash", bank: "Bank transfer", other: "Other", deposit: "From deposit", waived: "Waived by owner" };
 
 /* The tenant's own page, opened from the private link the owner sends. No login: the link is the key,
    and the owner can replace it from the Tenants page if it leaks. */
 export default async function MyStay({ params, searchParams }: PageProps<"/pay/[token]">) {
   const { token } = await params;
-  const { sent, error } = await searchParams;
+  const { sent, raised, error } = await searchParams;
   const db = await supabase();
   const { data } = /^[0-9a-f]{24}$/.test(token) ? await db.rpc("get_pay_info", { p_token: token }) : { data: null };
   const t = data as Info | null;
+  const tickets = t ? (((await db.rpc("get_my_tickets", { p_token: token })).data ?? []) as MyTicket[]) : [];
   if (!t) return <main className="narrow"><div className="card"><h1>This link is not active</h1><p className="sub">Ask your PG owner for a new link.</p></div></main>;
 
   const today = todayIST(), ym = today.slice(0, 7);
@@ -45,9 +49,10 @@ export default async function MyStay({ params, searchParams }: PageProps<"/pay/[
       <div className="list">
         <div><h1>My stay</h1><p className="sub" style={{ margin: 0 }}>{t.name} · {t.pg_name}{t.room ? ` · Room ${t.room}, bed ${t.bed}` : ""}</p></div>
         <nav aria-label="Sections" style={{ margin: 0 }}>
-          <a href="#pay">Pay rent</a><a href="#history">Payments</a><a href="#details">My details</a>
+          <a href="#pay">Pay rent</a><a href="#complaints">Complaints</a><a href="#history">Payments</a><a href="#details">My details</a>
         </nav>
         {sent && <p className="ok" role="status">Sent. The owner will confirm it after checking their UPI app.</p>}
+        {raised && <p className="ok" role="status">Complaint sent to the owner. You can follow it below.</p>}
         {error && <p className="err" role="alert">{String(error)}</p>}
 
         {s && (
@@ -98,6 +103,30 @@ export default async function MyStay({ params, searchParams }: PageProps<"/pay/[
           {t.pending.length > 0 && <p className="note" style={{ margin: 0 }}>Waiting: {t.pending.map(p => `${inr(p.amount)} (ref ending ${p.utr.slice(-4)})`).join(", ")}</p>}
           {(t.rejected ?? []).length > 0 && <p className="err" style={{ margin: 0 }}>The owner did not find these in their UPI app: {t.rejected!.map(p => `${inr(p.amount)} (ref ending ${p.utr.slice(-4)})`).join(", ")}. Check the reference number and send it again, or talk to the owner.</p>}
         </form>
+
+        <div className="card" id="complaints">
+          <h2>Complaints and repairs</h2>
+          {tickets.length > 0 && (
+            <div className="list">
+              {tickets.map((k, i) => (
+                <div key={i} style={{ borderBottom: "1px solid var(--line)", paddingBottom: 10 }}>
+                  <div className="row between"><strong>{CATEGORIES[k.category]?.split(" (")[0] ?? k.category}</strong>
+                    <span className={"pill" + (k.status === "resolved" ? " done" : k.status === "in_progress" ? " mid" : "")}>{STATUS[k.status]}</span></div>
+                  <p style={{ margin: "4px 0", whiteSpace: "pre-wrap" }}>{k.description}</p>
+                  <span className="note">Sent {fdate(k.created_at.slice(0, 10))}{k.owner_note ? ` · Owner: ${k.owner_note}` : ""}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {!s && (!t.leave || t.leave > today) ? (
+            <form action={raiseComplaint} className="list">
+              <input type="hidden" name="token" value={token} />
+              <label>What kind of problem<select name="category" defaultValue="other">{Object.entries(CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+              <label>What&apos;s wrong{t.room ? ` (sent for Room ${t.room})` : ""}<textarea name="description" required minLength={3} maxLength={1000} rows={3} placeholder="e.g. Fan in my room makes noise and stops" /></label>
+              <button className="p">Send complaint</button>
+            </form>
+          ) : <p className="note" style={{ margin: 0 }}>Complaints are for current tenants.</p>}
+        </div>
 
         <div className="card" id="history">
           <h2>Payment history</h2>
