@@ -12,7 +12,7 @@ export default async function BedPage({ params, searchParams }: PageProps<"/beds
   const { ok, error } = await searchParams;
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
-  const d = await load(db);
+  const d = await load(db, pg.id);
   const x = d.bedIndex.get(id);
   if (!x) notFound();
   const t = d.tenantOn.get(id);

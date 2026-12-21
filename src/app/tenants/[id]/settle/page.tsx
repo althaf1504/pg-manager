@@ -13,7 +13,7 @@ export default async function Settle({ params, searchParams }: PageProps<"/tenan
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
   const [d, tq, pq, sq] = await Promise.all([
-    load(db),
+    load(db, pg.id),
     db.from("tenants").select("*").eq("id", id).eq("pg_id", pg.id).maybeSingle(),
     db.from("payments").select("tenant_id,month,amount").eq("tenant_id", id),
     db.from("settlements").select("id").eq("tenant_id", id).maybeSingle(),

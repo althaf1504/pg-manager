@@ -21,7 +21,7 @@ export default async function Beds({ searchParams }: PageProps<"/">) {
       </form>
     </main>
   );
-  const d = await load(db);
+  const d = await load(db, pg.id);
   const addForm = (
     <form action={addRoom} className="card">
       <h3>Add a room</h3>
