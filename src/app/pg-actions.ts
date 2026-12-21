@@ -19,7 +19,7 @@ export async function switchPg(f: FormData) {
   revalidatePath("/", "layout");
   // stay on the same tab, but not on a page that belongs to the old PG (a bed, a tenant, a receipt)
   const back = safePath(s(f, "back")).split("?")[0];
-  redirect(["/", "/requests", "/tenants", "/rent", "/money", "/complaints", "/pgs"].includes(back) ? back : "/");
+  redirect(["/", "/requests", "/tenants", "/rent", "/rent/reminders", "/money", "/complaints", "/pgs"].includes(back) ? back : "/");
 }
 
 export async function addPg(f: FormData) {

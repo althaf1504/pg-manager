@@ -6,7 +6,8 @@ export type Room = { id: string; name: string; rent: number; beds: Bed[] };
 export type Tenant = { id: string; bed_id: string | null; name: string; phone: string; email: string | null; id_type: string | null;
   id_last4: string | null; occupation: string | null; org: string | null; address: string | null; emergency_name: string | null;
   emergency_phone: string | null; join_date: string; leave_date: string | null; plan: "monthly" | "cycle" | "prorated" | "daily";
-  rent: number; rate: number; deposit: number; pay_token: string | null };
+  rent: number; rate: number; deposit: number; pay_token: string | null;
+  language?: string | null; last_reminded_on?: string | null };
 export type Claim = { id: string; tenant_id: string; month: string; amount: number; utr: string; paid_on: string; created_at: string };
 export type Request = Omit<Tenant, "id" | "leave_date" | "plan" | "rent" | "rate" | "deposit" | "bed_id"> & {
   id: string; bed_id: string; stay: "long" | "short"; days: number | null; created_at: string };

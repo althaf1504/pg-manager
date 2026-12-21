@@ -4,6 +4,7 @@ import { ownerContext } from "@/lib/supabase/server";
 import { bedName, fdate, load, type Tenant } from "@/lib/data";
 import { addM, inr, PLANS, type Payment } from "@/lib/rent";
 import { dues, monthLabel, ordinal, reminder, remindLinks } from "@/lib/dues";
+import { reminderDue } from "@/lib/reminders";
 import Shell from "../Shell";
 import { deletePayment, recordPayment } from "../actions";
 
@@ -29,6 +30,8 @@ export default async function Rent({ searchParams }: PageProps<"/rent">) {
     .sort((a, b) => b.r.balance - a.r.balance || a.t.name.localeCompare(b.t.name));
   const total = rows.reduce((s, x) => ({ due: s.due + x.r.due, paid: s.paid + x.r.paid, owed: s.owed + Math.max(0, x.r.balance) }), { due: 0, paid: 0, owed: 0 });
   const isNow = month === d.today.slice(0, 7);
+  const toRemind = d.current.filter(t => reminderDue({ id: t.id, join: t.join_date, leave: t.leave_date, plan: t.plan, rent: t.rent, rate: t.rate },
+    ledgerPays, d.today, pg.due_day ?? 5, pg.remind_days_before ?? 3)).length;
 
   return (
     <Shell pgName={pg.name} tab="rent" pending={d.waiting} openTickets={d.openTickets} figs={d.figs} ok={ok as string} error={(error as string) || d.error || tq.error?.message || pq.error?.message}>
@@ -38,7 +41,10 @@ export default async function Rent({ searchParams }: PageProps<"/rent">) {
           <h2 style={{ minWidth: "9em", textAlign: "center" }}>{monthLabel(month)}</h2>
           <Link className="btn" href={`/rent?m=${addM(month, 1)}`} aria-label="Next month">›</Link>
         </div>
-        {!isNow && <Link className="btn" href="/rent">This month</Link>}
+        <div className="row">
+          {!isNow && <Link className="btn" href="/rent">This month</Link>}
+          <Link className="btn p" href="/rent/reminders">Today&apos;s reminders{toRemind > 0 && ` (${toRemind})`}</Link>
+        </div>
       </div>
       <div className="figs" style={{ margin: "20px 0" }}>
         <div className="fig"><b>{inr(total.due)}</b><span>Rent for the month</span></div>

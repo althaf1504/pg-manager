@@ -7,6 +7,8 @@ import Shell from "../Shell";
 import { moveOut } from "../actions";
 import { moveTenant, newPayLink } from "../owner-actions";
 import { origin } from "@/lib/origin";
+import { isLang, LANGS } from "@/lib/reminders";
+import { saveLanguage } from "../reminder-actions";
 
 export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
   const { ok, error } = await searchParams;
@@ -44,6 +46,15 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
                 {t.leave_date && <div><span>Leaving</span>{fdate(t.leave_date)}</div>}
               </div>
               <PayLink t={t} base={base} pg={pg.name} />
+              <form action={saveLanguage} className="row">
+                <input type="hidden" name="id" value={t.id} /><input type="hidden" name="name" value={t.name} />
+                <label style={{ flex: "0 1 240px" }}>Reminder language
+                  <select name="language" defaultValue={isLang(t.language) ? t.language : "en"}>
+                    {Object.entries(LANGS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </label>
+                <button className="q" style={{ alignSelf: "end" }}>Save language</button>
+              </form>
               <form action={moveTenant} className="row">
                 <input type="hidden" name="id" value={t.id} /><input type="hidden" name="name" value={t.name} />
                 <label style={{ flex: "1 1 240px" }}>Move to another bed
