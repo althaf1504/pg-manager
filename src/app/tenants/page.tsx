@@ -10,6 +10,7 @@ import { randomInt } from "node:crypto";
 import { origin } from "@/lib/origin";
 import { isLang, LANGS } from "@/lib/reminders";
 import { saveLanguage } from "../reminder-actions";
+import TenantSearch from "./TenantSearch";
 
 export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
   const { ok, error } = await searchParams;
@@ -34,7 +35,7 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
       {!d.current.length ? (
         <div className="empty"><h2 style={{ color: "var(--ink)" }}>No tenants yet</h2><p>Approved tenants appear here with their bed and rent plan.</p></div>
       ) : (
-        <div className="list">
+        <TenantSearch people={d.current.map(t => ({ id: t.id, name: t.name, phone: t.phone }))}>
           {d.current.map(t => (
             <div className="card" key={t.id}>
               <div className="row between"><h3>{t.name}</h3><span className="note">{bedName(t.bed_id ? d.bedIndex.get(t.bed_id) : undefined)}</span></div>
@@ -78,7 +79,7 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
               </form>
             </div>
           ))}
-        </div>
+        </TenantSearch>
       )}
       {pastList.length > 0 && (
         <div className="list" style={{ marginTop: 24 }}>
