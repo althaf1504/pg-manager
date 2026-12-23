@@ -8,7 +8,7 @@ import { bedUses, deleteBlock, MAX_BEDS, nextLabel, sumUses } from "@/lib/rooms"
 import Shell from "../../Shell";
 import { addBed, changeRent, deleteBed, deleteRoom, renameBed, saveRoom } from "../../room-actions";
 
-/* Edit one room and its beds. Delete is offered only for a bed or room nobody has lived in; the actions check again. */
+/* Edit one room and its beds. Delete is offered only when nobody is staying; the database checks again. */
 export default async function RoomPage({ params, searchParams }: PageProps<"/rooms/[id]">) {
   const { id } = await params;
   const { ok, error } = await searchParams;
@@ -18,13 +18,12 @@ export default async function RoomPage({ params, searchParams }: PageProps<"/roo
   const d = await load(db, pg.id);
   const room = d.rooms.find(r => r.id === id);
   if (!room) notFound();
-  const [uses, tickets, people] = await Promise.all([
+  const [uses, people] = await Promise.all([
     bedUses(db, room.beds.map(b => b.id), d.today),
-    db.from("tickets").select("id").eq("room_id", id).limit(1),
     rentChangeList(db, room, d.tenantOn, d.claims, d.today),
   ]);
-  const unknown = "Could not check who has used this. Reload the page to try again.";
-  const roomBlock = !uses || tickets.error ? unknown : deleteBlock("room", sumUses(uses.values(), tickets.data.length));
+  const unknown = "Could not check who is staying here. Reload the page to try again.";
+  const roomBlock = !uses ? unknown : deleteBlock("room", sumUses(uses.values()));
   return (
     <Shell pgName={pg.name} tab="beds" pending={d.waiting} openTickets={d.openTickets} ok={ok as string} error={(error as string) || d.error}>
       <div className="list narrow">
@@ -70,10 +69,10 @@ export default async function RoomPage({ params, searchParams }: PageProps<"/roo
               </form>
               <details>
                 <summary className="note">Delete bed {b.label}</summary>
-                {block ? <p className="note" style={{ margin: 0 }}>{block}</p> : (
+                {block ? <Block text={block} staying={!!t} /> : (
                   <form action={deleteBed} className="row">
                     <input type="hidden" name="room" value={id} /><input type="hidden" name="bed" value={b.id} />
-                    <label className="row" style={{ flex: "1 1 220px", gap: 8, flexWrap: "nowrap" }}><input type="checkbox" name="sure" required style={{ width: "auto" }} /> Yes, delete bed {b.label}. Its QR code stops working.</label>
+                    <label className="row" style={{ flex: "1 1 220px", gap: 8, flexWrap: "nowrap" }}><input type="checkbox" name="sure" required style={{ width: "auto" }} /> Yes, delete bed {b.label}. Its QR code stops working.{uses!.get(b.id)!.past > 0 && " Past tenants' records keep it."}</label>
                     <button className="q">Delete bed</button>
                   </form>
                 )}
@@ -93,10 +92,10 @@ export default async function RoomPage({ params, searchParams }: PageProps<"/roo
 
         <details className="card">
           <summary>Delete room {room.name}</summary>
-          {roomBlock ? <p className="note" style={{ margin: 0 }}>{roomBlock}</p> : (
+          {roomBlock ? <Block text={roomBlock} staying={room.beds.some(b => d.tenantOn.has(b.id))} /> : (
             <form action={deleteRoom} className="row">
               <input type="hidden" name="room" value={id} />
-              <label className="row" style={{ flex: "1 1 220px", gap: 8, flexWrap: "nowrap" }}><input type="checkbox" name="sure" required style={{ width: "auto" }} /> Yes, delete this room{room.beds.length ? ` and its ${room.beds.length} bed${room.beds.length > 1 ? "s" : ""}` : ""}. This can&apos;t be undone.</label>
+              <label className="row" style={{ flex: "1 1 220px", gap: 8, flexWrap: "nowrap" }}><input type="checkbox" name="sure" required style={{ width: "auto" }} /> Yes, delete this room{room.beds.length ? ` and its ${room.beds.length} bed${room.beds.length > 1 ? "s" : ""}` : ""}. This can&apos;t be undone.{sumUses(uses!.values()).past > 0 && " Past tenants' records keep this room's name."}</label>
               <button className="q">Delete room</button>
             </form>
           )}
@@ -105,3 +104,8 @@ export default async function RoomPage({ params, searchParams }: PageProps<"/roo
     </Shell>
   );
 }
+
+const Block = ({ text, staying }: { text: string; staying: boolean }) => (
+  <div className="list"><p style={{ margin: 0, color: "var(--warn)" }}>{text}</p>
+    {staying && <Link className="btn" style={{ justifySelf: "start" }} href="/tenants">Move tenants</Link>}</div>
+);

@@ -17,3 +17,9 @@ export const nameAt = (names: Names, id: string, now: string, at: number) => nam
 
 /* The first moment of a day in India. */
 export const istStart = (date: string) => Date.parse(date + "T00:00:00+05:30");
+
+/* A place a tenant had until a moment: they moved, or the bed was deleted after they left (migration 0014). */
+export type PastPlace = { until: string; room: string; bed: string };
+/* The place they had at a moment, if it is one they no longer have. */
+export const placeBefore = (places: PastPlace[], at: number) =>
+  [...places].sort((a, b) => Date.parse(a.until) - Date.parse(b.until)).find(p => Date.parse(p.until) > at);

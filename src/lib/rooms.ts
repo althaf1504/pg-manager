@@ -2,16 +2,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const MAX_BEDS = 12;
 
-/* What stands on a bed, or on all beds of a room. */
-export type Uses = { current: number; past: number; pending: number; complaints?: number };
+/* Who is on a bed, or on all beds of a room. */
+export type Uses = { current: number; past: number; pending: number };
 
-/* Why a bed or room can't be deleted, or null when it can. Only something nobody has lived in may go:
-   deleting a bed blanks the room on its tenants' records, and past tenants' records must stay complete. */
+/* Why a bed or room can't be deleted yet, or null when it can. Past tenants don't stop it: the database saves the room
+   and bed on their record first. It also checks this rule itself (migration 0014). */
 export function deleteBlock(what: "bed" | "room", u: Uses): string | null {
-  if (u.current) return `Someone is staying in this ${what}. Move them to another bed first.`;
-  if (u.past) return `A past tenant stayed in this ${what}, so it stays to keep their record complete. You can rename it instead.`;
+  if (u.current) return `${u.current === 1 ? "1 tenant is" : `${u.current} tenants are`} staying in this ${what}. Move them to another ${what} first, then delete it.`;
   if (u.pending) return `This ${what} has a sign-up request waiting. Approve or reject it under Requests first.`;
-  if (u.complaints) return "This room has complaints on record, so it stays. You can rename it instead.";
   return null;
 }
 
@@ -36,6 +34,5 @@ export async function bedUses(db: SupabaseClient, beds: string[], today: string)
   return uses;
 }
 
-export const sumUses = (all: Iterable<Uses>, complaints = 0): Uses =>
-  [...all].reduce((a, u) => ({ ...a, current: a.current + u.current, past: a.past + u.past, pending: a.pending + u.pending }),
-    { current: 0, past: 0, pending: 0, complaints });
+export const sumUses = (all: Iterable<Uses>): Uses =>
+  [...all].reduce((a, u) => ({ current: a.current + u.current, past: a.past + u.past, pending: a.pending + u.pending }), { current: 0, past: 0, pending: 0 });

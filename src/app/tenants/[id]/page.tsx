@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { bedName, fdate, load, rentText, stayOf, type Tenant } from "@/lib/data";
+import { fdate, load, placeOf, rentText, stayOf, type Tenant } from "@/lib/data";
 import { age, isIdPath } from "@/lib/ids";
+import { istStart } from "@/lib/names";
 import { addM, inr, PLANS } from "@/lib/rent";
 import { monthLabel } from "@/lib/dues";
 import Shell from "../../Shell";
@@ -34,7 +35,7 @@ export default async function TenantPage({ params, searchParams }: PageProps<"/t
   return (
     <Shell pgName={pg.name} tab="tenants" pending={d.waiting} openTickets={d.openTickets} ok={ok as string} error={(error as string) || d.error}>
       <div className="card">
-        <div className="row between"><h2>{t.name}</h2><span className="note">{t.leave_date && t.leave_date <= d.today ? "Moved out" : bedName(t.bed_id ? d.bedIndex.get(t.bed_id) : undefined)}</span></div>
+        <div className="row between"><h2>{t.name}</h2><span className="note">{t.leave_date && t.leave_date <= d.today ? `Moved out · ${placeOf(d, t, istStart(t.leave_date))}` : placeOf(d, t)}</span></div>
         <div className="kv">{rows.map(([k, v]) => <div key={k} style={{ overflowWrap: "anywhere" }}><span>{k}</span>{v || "—"}</div>)}</div>
         <IdLinks files={files} missing="No ID photo saved for this tenant." />
         {files.length > 0 && (

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { istStart, nameAt, namesFrom } from "./names.ts";
+import { istStart, nameAt, namesFrom, placeBefore } from "./names.ts";
 import { changeRentFrom, due, ledger, nextUnpaid, rentFor, type Stay } from "./rent.ts";
 import { rentCharged } from "./settle.ts";
 
@@ -57,4 +57,11 @@ test("changing the rent never adds dues to paid months, and doing it twice chang
   assert.deepEqual(changeRentFrom(after, 7500, from), c);
   assert.deepEqual(changeRentFrom(after, 8000, from), { rent: 8000, past_rents: [{ before: "2027-01", rent: 7000 }] });
   assert.deepEqual(changeRentFrom(after, 8000, "2026-12"), { rent: 8000, past_rents: [{ before: "2026-12", rent: 7000 }] });
+});
+
+test("a tenant's earlier months show the bed they had then", () => {
+  const p = [{ until: "2026-12-10T05:00:00+00:00", room: "102", bed: "B" }, { until: "2026-10-10T05:00:00+00:00", room: "101", bed: "A" }];
+  assert.equal(placeBefore(p, istStart("2026-10-01"))?.room, "101");
+  assert.equal(placeBefore(p, istStart("2026-11-01"))?.room, "102");
+  assert.equal(placeBefore(p, istStart("2026-12-20")), undefined);   // where they are now
 });

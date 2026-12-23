@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { bedNameAt, fdate, load, stayOf, type Tenant } from "@/lib/data";
+import { fdate, load, placeOf, stayOf, type Tenant } from "@/lib/data";
 import { istStart } from "@/lib/names";
 import { addM, inr, PLANS, type Payment } from "@/lib/rent";
 import { dues, monthLabel, ordinal, reminder, remindLinks } from "@/lib/dues";
@@ -65,7 +65,7 @@ export default async function Rent({ searchParams }: PageProps<"/rent">) {
               <div className="card" key={t.id}>
                 <div className="row between">
                   <h3>{t.name} {r.late && <span className="pill">Late</span>}</h3>
-                  <span className="note">{left ? "Moved out" : bedNameAt(d, t.bed_id, at)} · {PLANS[t.plan]}</span>
+                  <span className="note">{left ? "Moved out" : placeOf(d, t, at)} · {PLANS[t.plan]}</span>
                 </div>
                 <div className="kv">
                   <div><span>This month</span>{inr(r.due)}{t.plan !== "daily" && r.due > 0 && <> · due the {ordinal(r.day)}</>}</div>

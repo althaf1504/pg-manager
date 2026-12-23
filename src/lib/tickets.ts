@@ -7,7 +7,7 @@ export const SHORT: Record<string, string> = {
   electrical: "Electrical", plumbing: "Plumbing", cleaning: "Cleaning", wifi: "Wi-Fi", furniture: "Furniture", appliance: "Appliance", other: "Other",
 };
 export const STATUS: Record<string, string> = { open: "Open", in_progress: "Being fixed", resolved: "Fixed" };
-export type Ticket = { id: string; room_id: string | null; tenant_id: string | null; category: string; description: string; status: string;
+export type Ticket = { id: string; room_id: string | null; room_name?: string | null; tenant_id: string | null; category: string; description: string; status: string;
   owner_note: string | null; created_at: string; resolved_at: string | null; tenants: { name: string; phone: string } | null };
 
 /* "today", "yesterday", "5 days ago" from a timestamp, counted in India's days. */

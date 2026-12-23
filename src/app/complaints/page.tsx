@@ -12,15 +12,20 @@ export default async function Complaints({ searchParams }: PageProps<"/complaint
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
   const all = show === "all";
-  let q = db.from("tickets").select("id,room_id,tenant_id,category,description,status,owner_note,created_at,resolved_at,tenants(name,phone)")
+  let q = db.from("tickets").select("*,tenants(name,phone)")
     .eq("pg_id", pg.id).order("created_at", { ascending: false }).limit(200);
   if (!all) q = q.neq("status", "resolved");
   if (typeof room === "string" && /^[0-9a-f-]{36}$/.test(room)) q = q.eq("room_id", room);
   const [d, tq] = await Promise.all([load(db, pg.id), q]);
   const tickets = (tq.data ?? []) as unknown as Ticket[];
   const roomName = new Map(d.rooms.map(r => [r.id, r.name]));
-  // group by room, rooms in their usual order, common area last
-  const groups = [...d.rooms.map(r => r.id), null].map(id => ({ id, list: tickets.filter(t => t.room_id === id) })).filter(g => g.list.length);
+  // group by room, rooms in their usual order, then deleted rooms, common area last
+  const gone = [...new Set(tickets.filter(t => !t.room_id && t.room_name).map(t => t.room_name!))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const groups = [
+    ...d.rooms.map(r => ({ id: r.id, title: `Room ${r.name}`, list: tickets.filter(t => t.room_id === r.id) })),
+    ...gone.map(n => ({ id: "gone " + n, title: `Room ${n} (deleted)`, list: tickets.filter(t => !t.room_id && t.room_name === n) })),
+    { id: "common", title: "Common area", list: tickets.filter(t => !t.room_id && !t.room_name) },
+  ].filter(g => g.list.length);
   const filter = (k: string) => `/complaints?${new URLSearchParams({ ...(k === "all" ? { show: "all" } : {}), ...(typeof room === "string" ? { room } : {}) })}`;
   return (
     <Shell pgName={pg.name} tab="complaints" pending={d.waiting} openTickets={d.openTickets} ok={ok as string} error={(error as string) || tq.error?.message || d.error}>
@@ -35,8 +40,8 @@ export default async function Complaints({ searchParams }: PageProps<"/complaint
       <div className="list" style={{ marginTop: 16 }}>
         {!groups.length && <div className="empty"><h2 style={{ color: "var(--ink)" }}>{all ? "No complaints yet" : "Nothing open"}</h2><p>New complaints from tenants show up here, grouped by room.</p></div>}
         {groups.map(g => (
-          <div className="list" key={g.id ?? "common"}>
-            <h2>{g.id ? `Room ${roomName.get(g.id) ?? ""}` : "Common area"}</h2>
+          <div className="list" key={g.id}>
+            <h2>{g.title}</h2>
             {g.list.map(t => { const now = roomName.get(t.room_id ?? "") ?? "", then = t.room_id ? nameAt(d.names, t.room_id, now, Date.parse(t.created_at)) : now; return (
               <div className="card" key={t.id}>
                 <div className="row between">

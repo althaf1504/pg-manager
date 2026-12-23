@@ -4,17 +4,16 @@ import { deleteBlock, nextLabel, sumUses } from "./rooms.ts";
 
 const none = { current: 0, past: 0, pending: 0 };
 
-test("only a never-used bed or room can be deleted", () => {
+test("a bed or room can be deleted once nobody is staying", () => {
   assert.equal(deleteBlock("bed", none), null);
-  assert.equal(deleteBlock("room", { ...none, complaints: 0 }), null);
-  assert.match(deleteBlock("bed", { ...none, current: 1 })!, /staying/);
-  assert.match(deleteBlock("bed", { ...none, past: 1 })!, /past tenant/);
+  assert.equal(deleteBlock("room", { ...none, past: 3 }), null);
+  assert.match(deleteBlock("bed", { ...none, current: 1 })!, /^1 tenant is staying in this bed/);
+  assert.match(deleteBlock("room", { ...none, current: 2, past: 1 })!, /^2 tenants are staying in this room.*another room first/);
   assert.match(deleteBlock("room", { ...none, pending: 1 })!, /request/);
-  assert.match(deleteBlock("room", { ...none, complaints: 2 })!, /complaints/);
 });
 
-test("one used bed blocks the whole room", () => {
-  assert.match(deleteBlock("room", sumUses([none, { ...none, past: 1 }, none]))!, /past tenant/);
+test("one occupied bed blocks the whole room", () => {
+  assert.match(deleteBlock("room", sumUses([none, { ...none, current: 1 }, none]))!, /staying/);
   assert.equal(deleteBlock("room", sumUses([])), null);
 });
 
