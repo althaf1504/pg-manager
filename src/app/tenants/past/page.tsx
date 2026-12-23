@@ -65,7 +65,7 @@ export default async function PastTenants({ searchParams }: PageProps<"/tenants/
                   <div><span>Deductions</span>{s?.deductions ? `${inr(s.deductions)}${s.deduction_note ? ` (${s.deduction_note})` : ""}` : "—"}</div>
                 </div>
               </details>
-              <div className="row">{s ? <Link className="btn" href={`/settlements/${s.id}`}>Receipt</Link> : <Link className="btn p" href={`/tenants/${t.id}/settle`}>Settle deposit</Link>}</div>
+              <div className="row">{s ? <Link className="btn" href={`/settlements/${s.id}`}>Receipt</Link> : <Link className="btn p" href={`/tenants/${t.id}/settle`}>Settle deposit</Link>}<Link className="btn" href={`/tenants/${t.id}`}>All details and ID photo</Link></div>
             </div>
           );
         })}

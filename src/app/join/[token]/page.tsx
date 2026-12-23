@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase/server";
-import { inr } from "@/lib/rent";
-import { submitSignup } from "./actions";
-import SignupFields from "../SignupFields";
+import { inr, todayIST } from "@/lib/rent";
+import SignupForm from "../SignupForm";
 
 export const metadata: Metadata = { title: "Join PG", robots: { index: false } };
 
 export default async function Join({ params, searchParams }: PageProps<"/join/[token]">) {
   const { token } = await params;
-  const { sent, error } = await searchParams;
+  const { sent } = await searchParams;
   if (sent) return (
     <main className="narrow"><div className="card"><h1>Request sent</h1>
       <p className="ok">Thanks. The owner will review your details and confirm your bed.</p><p className="note">You can close this page.</p></div></main>
@@ -22,12 +21,9 @@ export default async function Join({ params, searchParams }: PageProps<"/join/[t
   );
   return (
     <main className="narrow">
-      <form action={submitSignup} className="card">
+      <SignupForm token={token} kind="bed" today={todayIST()}>
         <div><h1>Join {bed.pg_name}</h1><p className="sub">Room {bed.room_name}, bed {bed.bed_label} · {inr(bed.rent)} a month</p></div>
-        {error && <p className="err" role="alert">{String(error)}</p>}
-        <input type="hidden" name="token" value={token} />
-        <SignupFields />
-      </form>
+      </SignupForm>
     </main>
   );
 }

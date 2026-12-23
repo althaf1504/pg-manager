@@ -54,6 +54,7 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
                 <div><span>Emergency contact</span>{t.emergency_name ? `${t.emergency_name} · ${t.emergency_phone}` : "—"}</div>
                 {t.leave_date && <div><span>Leaving</span>{fdate(t.leave_date)}</div>}
               </div>
+              <div className="row"><Link className="btn" href={`/tenants/${t.id}`}>All details and ID photo</Link></div>
               <PayLink t={t} base={base} pg={pg.name} hasPin={loginOf.has(t.id)} />
               <TenantPin t={t} login={loginOf.get(t.id)} base={base} available={!logins.error} />
               <form action={saveLanguage} className="row">
