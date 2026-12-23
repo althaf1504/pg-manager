@@ -21,6 +21,12 @@ The owner adds their UPI ID. Each tenant gets a private pay link (Tenants page, 
 "Open UPI app" button. After paying, the tenant enters the 12-digit UPI reference (UTR). It shows under Requests, and the owner
 confirms it after checking their UPI app. Only then is it recorded as a payment. A reference number can't be used twice.
 
+## Tenant login (phone + PIN, free)
+The owner sets a 6-digit PIN per tenant on the Tenants page. The tenant logs in at `/tenant` with their phone number and PIN and
+lands on the same "My stay" page as the private link, which keeps working. The PIN is stored only as a bcrypt hash that nobody can
+read. 5 wrong PINs lock that login for 15 minutes; 20 lock it until the owner sets a new PIN. Logging in stores the tenant's
+link token in an http-only cookie for 30 days, so "New link" on the Tenants page also logs the tenant out everywhere.
+
 ## Two people, one bed
 Several people can ask for the same bed. Requests are listed oldest first ("Asked first of 2"). Approving one locks the bed in the
 database, puts that tenant in, and rejects the rest, so two approvals at the same moment can't both win (`supabase/tests/race_test.sh`).
@@ -34,10 +40,10 @@ database, puts that tenant in, and rejects the rest, so two approvals at the sam
 ## Set up
 1. Create a Supabase project. In the SQL editor, run `supabase/migrations/0001_init.sql`.
 2. In Supabase, go to Authentication > URL Configuration. Set the Site URL to your app address, and add `<your app>/auth/confirm` as a redirect URL.
-3. Also run the other files in `supabase/migrations/` in order (0002 to 0009).
+3. Also run the other files in `supabase/migrations/` in order (0002 to 0011).
 4. Copy `.env.example` to `.env.local` and fill it in from Supabase Settings > API (the publishable key, never the secret key).
 5. Run `npm install` and then `npm run dev`.
 
 ## Tests
 - `npm test`: rent maths
-- Database rules: on an empty Postgres 15+, run `psql -f supabase/tests/stub_auth.sql -f supabase/migrations/0001_init.sql -f supabase/migrations/0002_upi_claims_move_tenant.sql -f supabase/migrations/0003_security_hardening.sql -f supabase/tests/signup_test.sql -f supabase/tests/payments_move_test.sql -f supabase/tests/security_test.sql`, then the remaining migrations (0004 to 0009) and `supabase/tests/0*_test.sql` in order, then `PSQL="psql ..." supabase/tests/race_test.sh`
+- Database rules: on an empty Postgres 15+, run `psql -f supabase/tests/stub_auth.sql -f supabase/migrations/0001_init.sql -f supabase/migrations/0002_upi_claims_move_tenant.sql -f supabase/migrations/0003_security_hardening.sql -f supabase/tests/signup_test.sql -f supabase/tests/payments_move_test.sql -f supabase/tests/security_test.sql`, then the remaining migrations (0004 to 0011) and the numbered `supabase/tests/NN_*_test.sql` files in order, then `PSQL="psql ..." supabase/tests/race_test.sh`

@@ -49,3 +49,20 @@ export async function newPayLink(f: FormData) {
   if (error) fail("/tenants", error.message);
   done("/tenants", "New pay link made. The old one no longer works.");
 }
+
+/* Tenant login PIN. The database hashes it and refuses easy ones; the PIN never goes into a URL. */
+export async function setTenantPin(f: FormData) {
+  const { db } = await owner();
+  const pin = s(f, "pin");
+  if (!/^\d{6}$/.test(pin)) return fail("/tenants", "The PIN must be exactly 6 digits");
+  const { error } = await db.rpc("set_tenant_pin", { p_tenant: s(f, "id"), p_pin: pin });
+  if (error) fail("/tenants", error.code === "P0001" ? error.message : "Could not save the PIN. Try again.");
+  done("/tenants", `PIN saved for ${s(f, "name")}. Tell them the PIN yourself; it isn't shown again.`);
+}
+
+export async function clearTenantPin(f: FormData) {
+  const { db } = await owner();
+  const { error } = await db.rpc("clear_tenant_pin", { p_tenant: s(f, "id") });
+  if (error) fail("/tenants", error.code === "P0001" ? error.message : "Could not remove the PIN. Try again.");
+  done("/tenants", `${s(f, "name")} can no longer log in with a PIN. Their private link still works; use New link to stop that too.`);
+}

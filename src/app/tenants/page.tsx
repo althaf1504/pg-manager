@@ -5,7 +5,8 @@ import { bedName, fdate, load } from "@/lib/data";
 import { firstPayment, inr, PLANS } from "@/lib/rent";
 import Shell from "../Shell";
 import { moveOut } from "../actions";
-import { moveTenant, newPayLink } from "../owner-actions";
+import { clearTenantPin, moveTenant, newPayLink, setTenantPin } from "../owner-actions";
+import { randomInt } from "node:crypto";
 import { origin } from "@/lib/origin";
 import { isLang, LANGS } from "@/lib/reminders";
 import { saveLanguage } from "../reminder-actions";
@@ -14,12 +15,15 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
   const { ok, error } = await searchParams;
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
-  const [d, past] = await Promise.all([
+  const [d, past, logins] = await Promise.all([
     load(db, pg.id),
     // tenants who have left (or are leaving), newest first, with their settlement if there is one
     db.from("tenants").select("id,name,leave_date,settlements(id,refund,refunded_on)").eq("pg_id", pg.id)
       .not("leave_date", "is", null).order("leave_date", { ascending: false }).limit(40),
+    // which tenants have a login PIN (RLS: only this owner's tenants; the PIN hash itself can't be read)
+    db.from("tenant_logins").select("tenant_id,failed,locked_until,tenants!inner(pg_id)").eq("tenants.pg_id", pg.id),
   ]);
+  const loginOf = new Map(((logins.data ?? []) as { tenant_id: string; failed: number; locked_until: string | null }[]).map(l => [l.tenant_id, l]));
   type Past = { id: string; name: string; leave_date: string; settlements: { id: string; refund: number; refunded_on: string | null } | { id: string; refund: number; refunded_on: string | null }[] | null };
   const pastList = ((past.data ?? []) as Past[]).map(p => ({ ...p, s: Array.isArray(p.settlements) ? p.settlements[0] : p.settlements }))
     .filter(p => p.leave_date <= d.today || p.s);
@@ -45,7 +49,8 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
                 <div><span>Emergency contact</span>{t.emergency_name ? `${t.emergency_name} · ${t.emergency_phone}` : "—"}</div>
                 {t.leave_date && <div><span>Leaving</span>{fdate(t.leave_date)}</div>}
               </div>
-              <PayLink t={t} base={base} pg={pg.name} />
+              <PayLink t={t} base={base} pg={pg.name} hasPin={loginOf.has(t.id)} />
+              <TenantPin t={t} login={loginOf.get(t.id)} base={base} available={!logins.error} />
               <form action={saveLanguage} className="row">
                 <input type="hidden" name="id" value={t.id} /><input type="hidden" name="name" value={t.name} />
                 <label style={{ flex: "0 1 240px" }}>Reminder language
@@ -94,16 +99,49 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
   );
 }
 
-function PayLink({ t, base, pg }: { t: { id: string; name: string; phone: string; pay_token: string | null }; base: string; pg: string }) {
+function PayLink({ t, base, pg, hasPin }: { t: { id: string; name: string; phone: string; pay_token: string | null }; base: string; pg: string; hasPin: boolean }) {
   if (!t.pay_token) return null;
   const url = `${base}/pay/${t.pay_token}`;
   const digits = t.phone.replace(/\D/g, "");
-  const wa = `https://wa.me/${digits.length === 10 ? "91" + digits : digits}?text=${encodeURIComponent(`Hi ${t.name}, here is your page for ${pg}. See your rent, pay by UPI and check your payments here: ${url}`)}`;
+  const login = hasPin ? ` You can also log in at ${base}/tenant with this phone number and the PIN I gave you.` : "";
+  const wa = `https://wa.me/${digits.length === 10 ? "91" + digits : digits}?text=${encodeURIComponent(`Hi ${t.name}, here is your page for ${pg}. See your rent, pay by UPI and check your payments here: ${url}${login}`)}`;
   return (
     <div className="row">
       <span className="note" style={{ overflowWrap: "anywhere", flex: "1 1 260px" }}>Tenant page (rent, payments): {url}</span>
       <a className="btn" href={wa} target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>
       <form action={newPayLink}><input type="hidden" name="id" value={t.id} /><button className="q">New link</button></form>
     </div>
+  );
+}
+
+/* A 6-digit suggestion that the database won't reject as too easy (no repeats like 111111, no runs like 123456). */
+function suggestPin() {
+  for (;;) {
+    const p = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    if (!/^(\d)\1{5}$/.test(p) && !"0123456789".includes(p) && !"9876543210".includes(p)) return p;
+  }
+}
+
+// locked_until is "infinity" after 20 wrong PINs (Date can't parse that, so go by the count)
+function pinStatus(login?: { failed: number; locked_until: string | null }) {
+  if (!login) return "No PIN yet";
+  if (login.failed >= 20) return "Locked: too many wrong PINs. Set a new PIN to unlock.";
+  if (login.locked_until && new Date(login.locked_until).getTime() > Date.now()) return "Locked for 15 minutes after 5 wrong PINs";
+  return "PIN set";
+}
+
+function TenantPin({ t, login, base, available }: { t: { id: string; name: string }; login?: { failed: number; locked_until: string | null }; base: string; available: boolean }) {
+  if (!available) return null;   // migration 0011 not applied yet
+  const status = pinStatus(login);
+  return (
+    <form action={setTenantPin} className="row">
+      <input type="hidden" name="id" value={t.id} /><input type="hidden" name="name" value={t.name} />
+      <label style={{ flex: "0 1 200px" }}>Login PIN <span className="note">({status})</span>
+        <input name="pin" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="off" defaultValue={login ? undefined : suggestPin()} placeholder="New 6-digit PIN" />
+      </label>
+      <button className="q" style={{ alignSelf: "end" }}>{login ? "Set new PIN" : "Set PIN"}</button>
+      {login && <button className="q" style={{ alignSelf: "end" }} formAction={clearTenantPin} formNoValidate>Remove PIN</button>}
+      <span className="note" style={{ flex: "1 1 100%" }}>Tell {t.name} this PIN before you save it. They log in at {base}/tenant with their phone number and PIN.</span>
+    </form>
   );
 }
