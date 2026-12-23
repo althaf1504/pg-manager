@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { ownerContext } from "@/lib/supabase/server";
+import { deleteIds, deleteRejectedIds, isIdPath } from "@/lib/ids";
 
 /* Owner actions for UPI payments and moving tenants. Kept apart from actions.ts so the rent screens can change that file freely. */
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -40,6 +41,7 @@ export async function moveTenant(f: FormData) {
   if (!bed) return fail("/tenants", "Pick a bed to move to");
   const { error } = await db.rpc("move_tenant", { p_tenant: s(f, "id"), p_bed: bed });
   if (error) fail("/tenants", error.message);
+  await deleteRejectedIds(db);   // requests waiting on the new bed were turned down
   done("/tenants", `${s(f, "name")} moved`);
 }
 
@@ -66,4 +68,16 @@ export async function clearTenantPin(f: FormData) {
   const { error } = await db.rpc("clear_tenant_pin", { p_tenant: s(f, "id") });
   if (error) fail("/tenants", error.code === "P0001" ? error.message : "Could not remove the PIN. Try again.");
   done("/tenants", `${s(f, "name")} can no longer log in with a PIN. Their private link still works; use New link to stop that too.`);
+}
+
+/* Deletes a tenant's ID photo for good. Their other details stay. */
+export async function deleteTenantId(f: FormData) {
+  const { db } = await owner();
+  const id = s(f, "id");
+  if (!/^[0-9a-f-]{36}$/.test(id)) return fail("/tenants", "Tenant not found");
+  if (f.get("sure") !== "on") return fail(`/tenants/${id}`, "Tick the box to confirm deleting the ID photo");
+  const { data } = await db.from("tenants").select("id_files").eq("id", id).maybeSingle();
+  const error = await deleteIds(db, ((data?.id_files ?? []) as string[]).filter(isIdPath));
+  if (error) return fail(`/tenants/${id}`, "Could not delete the ID photo. Try again.");
+  done(`/tenants/${id}`, "ID photo deleted");
 }

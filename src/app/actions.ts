@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { ownerContext, PG_COOKIE, supabase } from "@/lib/supabase/server";
 import { todayIST } from "@/lib/rent";
+import { deleteRejectedIds } from "@/lib/ids";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const n = (f: FormData, k: string) => Math.max(0, Math.round(Number(f.get(k)) || 0));
@@ -51,6 +52,7 @@ export async function approve(f: FormData) {
     p_request: s(f, "id"), p_plan: s(f, "plan"), p_rent: n(f, "rent"), p_rate: n(f, "rate"), p_deposit: n(f, "deposit"),
   });
   if (error) fail("/requests", error.message);
+  await deleteRejectedIds(db);   // approving one request turns down the others for that bed
   done("/tenants", `${s(f, "name")} is now in the bed`);
 }
 
@@ -59,6 +61,7 @@ export async function reject(f: FormData) {
   const { error } = await db.from("signup_requests").update({ status: "rejected", decided_at: new Date().toISOString() })
     .eq("id", s(f, "id")).eq("status", "pending");
   if (error) fail("/requests", error.message);
+  await deleteRejectedIds(db);
   done("/requests", "Request rejected");
 }
 
