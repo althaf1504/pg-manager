@@ -62,6 +62,7 @@ export async function setTenantPin(f: FormData) {
 
 export async function clearTenantPin(f: FormData) {
   const { db } = await owner();
+  if (f.get("sure") !== "on") return fail("/tenants", "Tick the box to confirm removing the PIN");
   const { error } = await db.rpc("clear_tenant_pin", { p_tenant: s(f, "id") });
   if (error) fail("/tenants", error.code === "P0001" ? error.message : "Could not remove the PIN. Try again.");
   done("/tenants", `${s(f, "name")} can no longer log in with a PIN. Their private link still works; use New link to stop that too.`);

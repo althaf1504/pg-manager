@@ -21,9 +21,9 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
     db.from("tenants").select("id,name,leave_date,settlements(id,refund,refunded_on)").eq("pg_id", pg.id)
       .not("leave_date", "is", null).order("leave_date", { ascending: false }).limit(40),
     // which tenants have a login PIN (RLS: only this owner's tenants; the PIN hash itself can't be read)
-    db.from("tenant_logins").select("tenant_id,failed,locked_until,tenants!inner(pg_id)").eq("tenants.pg_id", pg.id),
+    db.from("tenant_logins").select("tenant_id,failed,locked_until,updated_at,tenants!inner(pg_id)").eq("tenants.pg_id", pg.id),
   ]);
-  const loginOf = new Map(((logins.data ?? []) as { tenant_id: string; failed: number; locked_until: string | null }[]).map(l => [l.tenant_id, l]));
+  const loginOf = new Map(((logins.data ?? []) as { tenant_id: string; failed: number; locked_until: string | null; updated_at: string }[]).map(l => [l.tenant_id, l]));
   type Past = { id: string; name: string; leave_date: string; settlements: { id: string; refund: number; refunded_on: string | null } | { id: string; refund: number; refunded_on: string | null }[] | null };
   const pastList = ((past.data ?? []) as Past[]).map(p => ({ ...p, s: Array.isArray(p.settlements) ? p.settlements[0] : p.settlements }))
     .filter(p => p.leave_date <= d.today || p.s);
@@ -127,21 +127,41 @@ function pinStatus(login?: { failed: number; locked_until: string | null }) {
   if (!login) return "No PIN yet";
   if (login.failed >= 20) return "Locked: too many wrong PINs. Set a new PIN to unlock.";
   if (login.locked_until && new Date(login.locked_until).getTime() > Date.now()) return "Locked for 15 minutes after 5 wrong PINs";
-  return "PIN set";
+  return "set";
 }
 
-function TenantPin({ t, login, base, available }: { t: { id: string; name: string }; login?: { failed: number; locked_until: string | null }; base: string; available: boolean }) {
+type Login = { failed: number; locked_until: string | null; updated_at: string };
+
+/* No PIN yet: one form to set it. PIN set: a status line, with changing or removing it tucked away
+   behind "Change or remove PIN", and removing needs a tick, so it can't be pressed by mistake. */
+function TenantPin({ t, login, base, available }: { t: { id: string; name: string }; login?: Login; base: string; available: boolean }) {
   if (!available) return null;   // migration 0011 not applied yet
-  const status = pinStatus(login);
-  return (
+  const where = <>They log in at <strong style={{ color: "var(--ink)" }}>{base}/tenant</strong> with their phone number and PIN.</>;
+  const setForm = (
     <form action={setTenantPin} className="row">
       <input type="hidden" name="id" value={t.id} /><input type="hidden" name="name" value={t.name} />
-      <label style={{ flex: "0 1 200px" }}>Login PIN <span className="note">({status})</span>
-        <input name="pin" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="off" defaultValue={login ? undefined : suggestPin()} placeholder="New 6-digit PIN" />
+      <label style={{ flex: "0 1 200px" }}>{login ? "New PIN" : "Login PIN"}
+        <input name="pin" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="off" defaultValue={suggestPin()} />
       </label>
-      <button className="q" style={{ alignSelf: "end" }}>{login ? "Set new PIN" : "Set PIN"}</button>
-      {login && <button className="q" style={{ alignSelf: "end" }} formAction={clearTenantPin} formNoValidate>Remove PIN</button>}
-      <span className="note" style={{ flex: "1 1 100%" }}>Tell {t.name} this PIN before you save it. They log in at {base}/tenant with their phone number and PIN.</span>
+      <button className={login ? "q" : "p"} style={{ alignSelf: "end" }}>{login ? "Save new PIN" : "Set PIN"}</button>
+      <span className="note" style={{ flex: "1 1 100%" }}>Tell {t.name} this PIN before you save it; it isn&apos;t shown again. {where}</span>
     </form>
+  );
+  if (!login) return setForm;
+  return (
+    <div className="list" style={{ gap: 8 }}>
+      <p className="note" style={{ margin: 0 }}>Login PIN: <strong style={{ color: "var(--ink)" }}>{pinStatus(login)}</strong> (saved {fdate(login.updated_at.slice(0, 10))}). {where}</p>
+      <details>
+        <summary className="note" style={{ cursor: "pointer" }}>Change or remove PIN</summary>
+        <div className="list" style={{ gap: 8, marginTop: 8 }}>
+          {setForm}
+          <form action={clearTenantPin} className="row">
+            <input type="hidden" name="id" value={t.id} /><input type="hidden" name="name" value={t.name} />
+            <label className="row" style={{ flex: "1 1 240px", gap: 6 }}><input type="checkbox" name="sure" required style={{ width: "auto" }} /> Yes, stop {t.name} logging in with a PIN</label>
+            <button className="q" style={{ alignSelf: "end" }}>Remove PIN</button>
+          </form>
+        </div>
+      </details>
+    </div>
   );
 }
