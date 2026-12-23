@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
 import { bedName, fdate, load } from "@/lib/data";
-import { firstPayment, inr, PLANS } from "@/lib/rent";
+import { firstPayment, inr, PLANS, todayIST } from "@/lib/rent";
 import Shell from "../Shell";
 import { moveOut } from "../actions";
 import { clearTenantPin, moveTenant, newPayLink, setTenantPin } from "../owner-actions";
@@ -10,23 +10,28 @@ import { randomInt } from "node:crypto";
 import { origin } from "@/lib/origin";
 import { isLang, LANGS } from "@/lib/reminders";
 import { saveLanguage } from "../reminder-actions";
+import TenantSearch from "./TenantSearch";
 
 export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
   const { ok, error } = await searchParams;
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
-  const [d, past, logins] = await Promise.all([
+  const [d, past, settled, logins] = await Promise.all([
     load(db, pg.id),
-    // tenants who have left (or are leaving), newest first, with their settlement if there is one
+    // the latest tenants who have left, with their settlement if there is one; /tenants/past has them all
     db.from("tenants").select("id,name,leave_date,settlements(id,refund,refunded_on)").eq("pg_id", pg.id)
-      .not("leave_date", "is", null).order("leave_date", { ascending: false }).limit(40),
+      .lte("leave_date", todayIST()).order("leave_date", { ascending: false }).limit(10),
+    // settled ahead of a leaving date that hasn't come yet: still in the bed
+    db.from("tenants").select("id,settlements!inner(id)").eq("pg_id", pg.id).gt("leave_date", todayIST()),
     // which tenants have a login PIN (RLS: only this owner's tenants; the PIN hash itself can't be read)
     db.from("tenant_logins").select("tenant_id,failed,locked_until,updated_at,tenants!inner(pg_id)").eq("tenants.pg_id", pg.id),
   ]);
   const loginOf = new Map(((logins.data ?? []) as { tenant_id: string; failed: number; locked_until: string | null; updated_at: string }[]).map(l => [l.tenant_id, l]));
+  type One = { id: string };
+  const settledAs = new Map(((settled.data ?? []) as { id: string; settlements: One | One[] }[])
+    .map(t => [t.id, Array.isArray(t.settlements) ? t.settlements[0]?.id : t.settlements.id]));
   type Past = { id: string; name: string; leave_date: string; settlements: { id: string; refund: number; refunded_on: string | null } | { id: string; refund: number; refunded_on: string | null }[] | null };
-  const pastList = ((past.data ?? []) as Past[]).map(p => ({ ...p, s: Array.isArray(p.settlements) ? p.settlements[0] : p.settlements }))
-    .filter(p => p.leave_date <= d.today || p.s);
+  const pastList = ((past.data ?? []) as Past[]).map(p => ({ ...p, s: Array.isArray(p.settlements) ? p.settlements[0] : p.settlements }));
   const base = await origin();
   const vacant = d.rooms.flatMap(r => r.beds.filter(b => !d.tenantOn.has(b.id)).map(b => ({ id: b.id, label: `Room ${r.name}, bed ${b.label} (${inr(r.rent)}/mo)` })));
   return (
@@ -34,7 +39,7 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
       {!d.current.length ? (
         <div className="empty"><h2 style={{ color: "var(--ink)" }}>No tenants yet</h2><p>Approved tenants appear here with their bed and rent plan.</p></div>
       ) : (
-        <div className="list">
+        <TenantSearch people={d.current.map(t => ({ id: t.id, name: t.name, phone: t.phone }))}>
           {d.current.map(t => (
             <div className="card" key={t.id}>
               <div className="row between"><h3>{t.name}</h3><span className="note">{bedName(t.bed_id ? d.bedIndex.get(t.bed_id) : undefined)}</span></div>
@@ -71,19 +76,25 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
                 </label>
                 <button className="q" style={{ alignSelf: "end" }} disabled={!vacant.length}>Move</button>
               </form>
-              <form action={moveOut} className="row">
+              {settledAs.has(t.id) ? (
+                <div className="row">
+                  <span style={{ flex: "1 1 240px", color: "var(--warn)" }}>Settled, but keeps the bed until {fdate(t.leave_date)}</span>
+                  <Link className="btn" href={`/settlements/${settledAs.get(t.id)}`}>Receipt</Link>
+                  <Link className="btn p" href={`/tenants/${t.id}/settle?redo=1`}>Move out now</Link>
+                </div>
+              ) : <form action={moveOut} className="row">
                 <input type="hidden" name="id" value={t.id} />
                 <label style={{ flex: "0 1 200px" }}>Leaving date<input type="date" name="leave" defaultValue={t.leave_date ?? d.today} /></label>
                 <button className="q" style={{ alignSelf: "end" }}>Set leaving date</button>
                 <Link className="btn" href={`/tenants/${t.id}/settle`} style={{ alignSelf: "end" }}>Settle deposit and move out</Link>
-              </form>
+              </form>}
             </div>
           ))}
-        </div>
+        </TenantSearch>
       )}
       {pastList.length > 0 && (
         <div className="list" style={{ marginTop: 24 }}>
-          <h2>Moved out</h2>
+          <div className="row between"><h2>Moved out</h2><Link className="btn" href="/tenants/past">All past tenants</Link></div>
           {pastList.map(p => (
             <div className="card row between" key={p.id}>
               <span><strong>{p.name}</strong> <span className="note">· left {fdate(p.leave_date)}</span></span>
