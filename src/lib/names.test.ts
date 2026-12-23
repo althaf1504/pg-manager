@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { istStart, nameAt, namesFrom } from "./names.ts";
-import { due, ledger, rentFor, type Stay } from "./rent.ts";
+import { changeRentFrom, due, ledger, nextUnpaid, rentFor, type Stay } from "./rent.ts";
 import { rentCharged } from "./settle.ts";
 
 test("a record shows the name from its own time", () => {
@@ -31,4 +31,30 @@ test("a raise leaves paid months settled and only this month short", () => {
   const pays = [["2026-09", 7000], ["2026-10", 7000], ["2026-11", 7500], ["2026-12", 7500]].map(([month, amount]) => ({ tenantId: "t", month: month as string, amount: amount as number }));
   assert.deepEqual(ledger(stay(), "2026-12", pays, "2026-12-23"), { due: 8000, earlier: 0, paid: 7500, balance: 500 });
   assert.equal(rentCharged(stay(), "2026-12-25", "2026-12-23"), 29500);
+});
+
+const today = "2026-12-23", pay = (month: string, amount: number) => ({ tenantId: "t", month, amount });
+const plain = (o: Partial<Stay> = {}) => stay({ join: "2026-11-05", rent: 7000, pastRents: [], ...o });
+
+test("a new rent starts in the next unpaid month", () => {
+  const nov = pay("2026-11", 7000), dec = pay("2026-12", 7000);
+  assert.equal(nextUnpaid(plain(), [nov], today), "2026-12");
+  assert.equal(nextUnpaid(plain(), [nov, dec], today), "2027-01");
+  assert.equal(nextUnpaid(plain(), [nov, pay("2026-12", 3000)], today), "2027-01");              // part paid: this month stays as agreed
+  assert.equal(nextUnpaid(plain(), [dec], today), "2027-01");                                     // November owed, December paid
+  assert.equal(nextUnpaid(plain(), [nov, dec, pay("2027-01", 7000)], today), "2027-02");
+  assert.equal(nextUnpaid(plain(), [nov, pay("2026-12", 21000)], today), "2027-03");             // three months paid in one go
+  assert.equal(nextUnpaid(plain({ rent: 0 }), [], today), "2026-12");
+  assert.equal(nextUnpaid(plain({ join: "2027-01-10" }), [], today), "2026-12");
+});
+
+test("changing the rent never adds dues to paid months, and doing it twice changes nothing", () => {
+  const pays = [pay("2026-11", 7000), pay("2026-12", 7000)], from = nextUnpaid(plain(), pays, today);
+  const c = changeRentFrom(plain(), 7500, from), after = plain({ rent: c.rent, pastRents: c.past_rents });
+  assert.deepEqual(c, { rent: 7500, past_rents: [{ before: "2027-01", rent: 7000 }] });
+  assert.equal(ledger(after, "2026-12", pays, today).balance, 0);
+  assert.equal(ledger(after, "2027-01", pays, today).balance, 7500);
+  assert.deepEqual(changeRentFrom(after, 7500, from), c);
+  assert.deepEqual(changeRentFrom(after, 8000, from), { rent: 8000, past_rents: [{ before: "2027-01", rent: 7000 }] });
+  assert.deepEqual(changeRentFrom(after, 8000, "2026-12"), { rent: 8000, past_rents: [{ before: "2026-12", rent: 7000 }] });
 });

@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { ownerContext } from "@/lib/supabase/server";
 import { deleteRejectedIds } from "@/lib/ids";
-import { inr, todayIST } from "@/lib/rent";
+import { load, stayOf } from "@/lib/data";
+import { changeRentFrom, inr, todayIST } from "@/lib/rent";
+import { rentChangeList } from "@/lib/rent-change";
 import { monthLabel } from "@/lib/dues";
 import { bedUses, deleteBlock, MAX_BEDS, sumUses } from "@/lib/rooms";
 
@@ -22,7 +24,7 @@ async function openRoom(f: FormData) {
   if (!pg || !/^[0-9a-f-]{36}$/.test(id)) return fail("/", "Room not found");
   const { data } = await db.from("rooms").select("id,name,beds(id,label)").eq("id", id).eq("pg_id", pg.id).maybeSingle();
   if (!data) return fail("/", "Room not found");
-  return { db, room: data as RoomRow, path: `/rooms/${id}` };
+  return { db, pg, room: data as RoomRow, path: `/rooms/${id}` };
 }
 
 export async function saveRoom(f: FormData) {
@@ -34,14 +36,30 @@ export async function saveRoom(f: FormData) {
   done(path, name === room.name ? "Name saved" : `Room ${room.name} is now room ${name}. Earlier records keep the old name.`);
 }
 
-/* The new rent, for new tenants and for the ticked ones, from this month or the next. Earlier months keep the old rent. */
+/* The new rent, for new tenants now and for each ticked tenant from their next unpaid month. Earlier months keep the old rent.
+   Tenants go first and the room last: if one fails, saving again finishes the job, and doing one twice changes nothing. */
 export async function changeRent(f: FormData) {
-  const { db, room, path } = await openRoom(f);
-  const rent = Math.round(Number(s(f, "rent") || NaN)), from = s(f, "from");
+  const { db, pg, room, path } = await openRoom(f);
+  const rent = Math.round(Number(s(f, "rent") || NaN)), picked = f.getAll("tenant").map(String);
   if (!(rent >= 0 && rent <= 10_000_000)) return fail(path, "Enter the monthly rent per bed");
-  const { data, error } = await db.rpc("change_room_rent", { p_room: room.id, p_rent: rent, p_from: from, p_tenants: f.getAll("tenant").map(String) });
-  if (error) return fail(path, error.code === "P0001" ? error.message : "Could not change the rent. Nothing was changed. Try again.");
-  done(path, `Rent is now ${inr(rent)}${data ? ` for ${data} tenant${data > 1 ? "s" : ""} from ${monthLabel(from)}, and` : ""} for new tenants`);
+  const d = await load(db, pg.id), full = d.rooms.find(r => r.id === room.id);
+  const list = full && !d.error ? await rentChangeList(db, full, d.tenantOn, d.claims, d.today) : null;
+  if (!list) return fail(path, "Could not check what the tenants have paid. Nothing was changed. Try again.");
+  const chosen = list.filter(x => x.start && picked.includes(x.t.id));
+  if (chosen.length !== picked.length) return fail(path, "The tenants in this room have changed. Nothing was saved. Check the list and save again.");
+  const changed: string[] = [];
+  for (const { t, start } of chosen) {
+    // only if their rent is still what the change was worked out from
+    const { data, error } = await db.from("tenants").update(changeRentFrom(stayOf(t), rent, start!)).eq("id", t.id).eq("rent", t.rent).select("id");
+    if (error || !data.length) {
+      revalidatePath("/", "layout");
+      return fail(path, `Could not change ${t.name}'s rent.${changed.length ? ` Already changed: ${changed.join(", ")}.` : ""} The room's rent is not changed yet. Tick the rest and save again.`);
+    }
+    changed.push(`${t.name} from ${monthLabel(start!)}`);
+  }
+  const { error } = await db.from("rooms").update({ rent }).eq("id", room.id);
+  if (error) return fail(path, "Could not change the room's rent. Save again.");
+  done(path, `Rent is now ${inr(rent)} for new tenants${changed.length ? `, and for ${changed.join(", ")}` : ""}`);
 }
 
 export async function addBed(f: FormData) {

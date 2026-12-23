@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addM, inr, rentFor, todayIST, type PastRent, type Stay } from "./rent";
+import { inr, rentFor, todayIST, type PastRent, type Stay } from "./rent";
 import { nameAt, namesFrom, type NameChange } from "./names";
 import { monthLabel } from "./dues";
 
@@ -62,6 +62,7 @@ export const stayOf = (t: Pick<Tenant, "id" | "join_date" | "leave_date" | "plan
 export function rentText(s: Stay, today: string) {
   if (s.plan === "daily") return `${inr(s.rate ?? 0)}/day`;
   const last = s.leave && s.leave <= today ? new Date(Date.parse(s.leave) - 864e5).toISOString() : today;
-  const ym = last.slice(0, 7), now = rentFor(s, ym), next = addM(ym, 1), later = rentFor(s, next);
-  return `${inr(now)}/month${last === today && later !== now ? `, ${inr(later)} from ${monthLabel(next)}` : ""}`;
+  const ym = last.slice(0, 7), now = rentFor(s, ym);
+  const change = last === today ? (s.pastRents ?? []).map(p => p.before).filter(m => m > ym).sort()[0] : undefined;
+  return `${inr(now)}/month${change ? `, ${inr(rentFor(s, change))} from ${monthLabel(change)}` : ""}`;
 }

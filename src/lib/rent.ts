@@ -66,6 +66,24 @@ export function ledger(t: Stay, ym: string, pays: Payment[], today: string) {
   return { due: d, earlier: e, paid: p, balance: d + e - p };
 }
 
+/* The first month, from this one on, that the tenant hasn't paid anything for: no payment is recorded for it,
+   and money paid ahead doesn't cover it. */
+export function nextUnpaid(t: Stay, pays: Payment[], today: string) {
+  let m = today.slice(0, 7);
+  for (let i = 0; i < 60; i++, m = addM(m, 1)) {
+    const l = ledger(t, m, pays, today);
+    if (!l.paid && (l.balance > 0 || (!l.due && l.balance === 0))) break;
+  }
+  return m;
+}
+
+/* The tenant's rent fields after a change that starts in month "from". Months before it keep what they had. */
+export function changeRentFrom(t: Stay, rent: number, from: string): { rent: number; past_rents: PastRent[] } {
+  const old = rentFor(t, addM(from, -1));
+  const kept = (t.pastRents ?? []).filter(p => p.before < from);
+  return { rent, past_rents: old === rent ? kept : [...kept, { before: from, rent: old }] };
+}
+
 /* What a new tenant pays on joining: the join month's due, or the whole stay for a short daily stay. */
 export function firstPayment(t: Stay, today: string) {
   if (t.plan === "daily" && t.leave) return Math.round(Math.max(0, dn(t.leave) - dn(t.join)) * (+(t.rate ?? 0) || 0));

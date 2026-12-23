@@ -35,9 +35,8 @@ database, puts that tenant in, and rejects the rest, so two approvals at the sam
 "Edit room" on the Beds tab opens `/rooms/<id>`: rename the room, change its rent, add, rename or delete beds, or delete the room.
 Only a bed or room that no tenant has ever lived in can be deleted, because past tenants' records show where they stayed.
 
-A rename applies from that day: past tenants, receipts and earlier months keep the old name (`name_changes`). A new rent starts this
-month or next month, for the tenants the owner ticks; earlier months keep the old rent (`tenants.past_rents`, `rentFor` in
-`src/lib/rent.ts`). Both need `supabase/migrations/0013_room_history.sql`.
+A rename applies from that day: past tenants, receipts and earlier months keep the old name (`name_changes`). A new rent starts from
+each ticked tenant's next unpaid month; earlier months keep the old rent (`tenants.past_rents`, `rentFor` in `src/lib/rent.ts`). Both need `supabase/migrations/0013_room_history.sql`.
 
 ## Rent plans (`src/lib/rent.ts`, shared with the dashboard)
 - `cycle`: full rent due on the join day each month (last day in shorter months)
