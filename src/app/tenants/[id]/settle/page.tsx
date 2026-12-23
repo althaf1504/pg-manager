@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { bedNameAt, fdate, load, stayOf, type Tenant } from "@/lib/data";
+import { fdate, load, placeOf, stayOf, type Tenant } from "@/lib/data";
 import { istStart } from "@/lib/names";
 import { inr, PLANS } from "@/lib/rent";
 import { settle } from "@/lib/settle";
@@ -33,7 +33,7 @@ export default async function Settle({ params, searchParams }: PageProps<"/tenan
         <Link href="/tenants" className="note">‹ Tenants</Link>
         <div className="card">
           <h2>Settle and move out: {t.name}</h2>
-          <p className="note" style={{ margin: 0 }}>{bedNameAt(d, t.bed_id, t.leave_date && t.leave_date <= d.today ? istStart(t.leave_date) : undefined)} · joined {fdate(t.join_date)} · {PLANS[t.plan]}</p>
+          <p className="note" style={{ margin: 0 }}>{placeOf(d, t, t.leave_date && t.leave_date <= d.today ? istStart(t.leave_date) : undefined)} · joined {fdate(t.join_date)} · {PLANS[t.plan]}</p>
           {old && <p className="note" style={{ margin: 0 }}>Already settled for {fdate(old.leave_date)}. Saving below replaces that settlement and its receipt.</p>}
           <form className="row" method="get">
             {old && <input type="hidden" name="redo" value="1" />}

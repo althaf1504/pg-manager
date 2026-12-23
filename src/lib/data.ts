@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { inr, rentFor, todayIST, type PastRent, type Stay } from "./rent";
-import { nameAt, namesFrom, type NameChange } from "./names";
+import { nameAt, namesFrom, placeBefore, type NameChange, type PastPlace } from "./names";
 import { monthLabel } from "./dues";
 
 export type Bed = { id: string; label: string; signup_token: string | null };
@@ -8,7 +8,7 @@ export type Room = { id: string; name: string; rent: number; beds: Bed[] };
 export type Tenant = { id: string; bed_id: string | null; name: string; phone: string; email: string | null; id_type: string | null;
   id_last4: string | null; occupation: string | null; org: string | null; address: string | null; emergency_name: string | null;
   emergency_phone: string | null; join_date: string; leave_date: string | null; plan: "monthly" | "cycle" | "prorated" | "daily";
-  rent: number; past_rents?: PastRent[] | null; rate: number; deposit: number; pay_token: string | null;
+  rent: number; past_rents?: PastRent[] | null; past_places?: PastPlace[] | null; rate: number; deposit: number; pay_token: string | null;
   language?: string | null; last_reminded_on?: string | null;
   dob: string | null; gender: string | null; guardian_name: string | null; emergency_relation: string | null; vehicle_no: string | null; id_files: string[] };
 export type Claim = { id: string; tenant_id: string; month: string; amount: number; utr: string; paid_on: string; created_at: string };
@@ -48,9 +48,13 @@ export async function load(db: SupabaseClient, pg: string) {
 export const bedName = (x?: { room: Room; bed: Bed }) => (x ? `Room ${x.room.name}, bed ${x.bed.label}` : "Removed bed");
 export const fdate = (s?: string | null) => (s ? new Date(s + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
 
-/* The bed's name at a moment (ms), or today's name when no moment is given. */
-export function bedNameAt(d: Pick<Awaited<ReturnType<typeof load>>, "bedIndex" | "names">, bed: string | null, at?: number) {
-  const x = bed ? d.bedIndex.get(bed) : undefined;
+/* Where a tenant stayed at a moment (ms), or where they are now when no moment is given. Knows beds they moved
+   out of, beds deleted since, and older names. */
+export function placeOf(d: Pick<Awaited<ReturnType<typeof load>>, "bedIndex" | "names">, t: Pick<Tenant, "bed_id" | "past_places">, at?: number) {
+  const x = t.bed_id ? d.bedIndex.get(t.bed_id) : undefined, places = t.past_places ?? [];
+  const old = at === undefined ? undefined : placeBefore(places, at);
+  const gone = old ?? (x ? undefined : places[places.length - 1]);
+  if (gone) return `Room ${gone.room}, bed ${gone.bed}`;
   if (!x || at === undefined) return bedName(x);
   return `Room ${nameAt(d.names, x.room.id, x.room.name, at)}, bed ${nameAt(d.names, x.bed.id, x.bed.label, at)}`;
 }

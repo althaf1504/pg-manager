@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { bedNameAt, fdate, load, rentText, stayOf, type Tenant } from "@/lib/data";
+import { fdate, load, placeOf, rentText, stayOf, type Tenant } from "@/lib/data";
 import { istStart } from "@/lib/names";
 import { pastFilter } from "@/lib/past";
 import { inr, PLANS } from "@/lib/rent";
@@ -45,7 +45,7 @@ export default async function PastTenants({ searchParams }: PageProps<"/tenants/
           const received = t.payments.filter(p => p.method !== "deposit" && p.method !== "waived").reduce((a, p) => a + p.amount, 0);
           return (
             <div className="card" key={t.id}>
-              <div className="row between"><h3>{t.name}</h3><span className="note">{bedNameAt(d, t.bed_id, istStart(t.leave_date!))}</span></div>
+              <div className="row between"><h3>{t.name}</h3><span className="note">{placeOf(d, t, istStart(t.leave_date!))}</span></div>
               <div className="kv">
                 <div><span>Stay</span>{fdate(t.join_date)} to {fdate(t.leave_date)}</div>
                 <div><span>Phone</span>{t.phone}</div>

@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { bedNameAt, fdate, load } from "@/lib/data";
-import { istStart } from "@/lib/names";
+import { fdate, load, placeOf } from "@/lib/data";
+import { istStart, type PastPlace } from "@/lib/names";
 import { inr, todayIST } from "@/lib/rent";
 import { markRefunded, undoSettlement } from "../../settle-actions";
 import PrintButton from "./PrintButton";
 
 type Row = { id: string; tenant_id: string; leave_date: string; deposit: number; rent_charged: number; rent_paid: number; waived: number;
   deductions: number; deduction_note: string | null; refund: number; refund_method: string | null; refunded_on: string | null; created_at: string;
-  tenants: { name: string; phone: string; join_date: string; bed_id: string | null } | null };
+  tenants: { name: string; phone: string; join_date: string; bed_id: string | null; past_places: PastPlace[] } | null };
 const METHODS: Record<string, string> = { upi: "UPI", cash: "Cash", bank: "Bank transfer", other: "Other" };
 
 /* Refund receipt. Printable on its own: the browser's print dialog can save it as a PDF. */
@@ -18,14 +18,14 @@ export default async function Receipt({ params, searchParams }: PageProps<"/sett
   const { ok, error } = await searchParams;
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
-  const [d, { data }] = await Promise.all([load(db, pg.id), db.from("settlements").select("*, tenants(name, phone, join_date, bed_id)")
+  const [d, { data }] = await Promise.all([load(db, pg.id), db.from("settlements").select("*, tenants(name, phone, join_date, bed_id, past_places)")
     .eq("id", id).eq("pg_id", pg.id).maybeSingle()]);
   const s = data as Row | null;
   if (!s) notFound();
   const t = s.tenants, ahead = Math.max(0, s.rent_paid - s.rent_charged), dues = Math.max(0, s.rent_charged - s.rent_paid) - s.waived;
   const today = todayIST();
   // the receipt keeps the names from when it was made, or from the leaving day if that was earlier
-  const place = t?.bed_id ? bedNameAt(d, t.bed_id, Math.min(Date.parse(s.created_at), istStart(s.leave_date))) : "—";
+  const place = t ? placeOf(d, t, Math.min(Date.parse(s.created_at), istStart(s.leave_date))) : "—";
   return (
     <main className="narrow">
       <div className="row between noprint" style={{ marginBottom: 16 }}>

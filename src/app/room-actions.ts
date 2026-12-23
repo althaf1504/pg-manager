@@ -97,7 +97,7 @@ export async function deleteBed(f: FormData) {
   if (!bed) return fail(path, "Bed not found");
   if (f.get("sure") !== "on") return fail(path, "Tick the box to confirm deleting the bed");
   const uses = await bedUses(db, [bed.id], todayIST());
-  if (!uses) return fail(path, "Could not check who has used this bed. Nothing was deleted. Try again.");
+  if (!uses) return fail(path, "Could not check who is staying in this bed. Nothing was deleted. Try again.");
   const block = deleteBlock("bed", uses.get(bed.id)!);
   if (block) return fail(path, block);
   if (await photosLeft(db, [bed.id])) return fail(path, "Could not clear old ID photos for this bed. Nothing was deleted. Try again.");
@@ -110,9 +110,9 @@ export async function deleteRoom(f: FormData) {
   const { db, room, path } = await openRoom(f);
   if (f.get("sure") !== "on") return fail(path, "Tick the box to confirm deleting the room");
   const beds = room.beds.map(b => b.id);
-  const [uses, tickets] = await Promise.all([bedUses(db, beds, todayIST()), db.from("tickets").select("id").eq("room_id", room.id).limit(1)]);
-  if (!uses || tickets.error) return fail(path, "Could not check who has used this room. Nothing was deleted. Try again.");
-  const block = deleteBlock("room", sumUses(uses.values(), tickets.data.length));
+  const uses = await bedUses(db, beds, todayIST());
+  if (!uses) return fail(path, "Could not check who is staying in this room. Nothing was deleted. Try again.");
+  const block = deleteBlock("room", sumUses(uses.values()));
   if (block) return fail(path, block);
   if (await photosLeft(db, beds)) return fail(path, "Could not clear old ID photos for this room. Nothing was deleted. Try again.");
   const { error } = await db.from("rooms").delete().eq("id", room.id);   // its beds go with it
