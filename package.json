@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/rent.test.ts src/lib/dues.test.ts src/lib/settle.test.ts src/lib/tickets.test.ts src/lib/money.test.ts src/lib/reminders.test.ts src/lib/search.test.ts src/lib/ids.test.ts",
+    "test": "node --experimental-strip-types --test src/lib/rent.test.ts src/lib/dues.test.ts src/lib/settle.test.ts src/lib/tickets.test.ts src/lib/money.test.ts src/lib/reminders.test.ts src/lib/search.test.ts src/lib/ids.test.ts src/lib/rooms.test.ts",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {

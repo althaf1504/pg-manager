@@ -31,6 +31,10 @@ link token in an http-only cookie for 30 days, so "New link" on the Tenants page
 Several people can ask for the same bed. Requests are listed oldest first ("Asked first of 2"). Approving one locks the bed in the
 database, puts that tenant in, and rejects the rest, so two approvals at the same moment can't both win (`supabase/tests/race_test.sh`).
 
+## Editing rooms and beds
+"Edit room" on the Beds tab opens `/rooms/<id>`: rename the room, change its rent, add, rename or delete beds, or delete the room.
+Only a bed or room that no tenant has ever lived in can be deleted, because past tenants' records show where they stayed.
+
 ## Rent plans (`src/lib/rent.ts`, shared with the dashboard)
 - `cycle`: full rent due on the join day each month (last day in shorter months)
 - `monthly`: full rent for every calendar month the stay touches
