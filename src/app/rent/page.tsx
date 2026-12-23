@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { bedName, fdate, load, type Tenant } from "@/lib/data";
+import { bedNameAt, fdate, load, stayOf, type Tenant } from "@/lib/data";
+import { istStart } from "@/lib/names";
 import { addM, inr, PLANS, type Payment } from "@/lib/rent";
 import { dues, monthLabel, ordinal, reminder, remindLinks } from "@/lib/dues";
 import { reminderDue } from "@/lib/reminders";
@@ -24,13 +25,15 @@ export default async function Rent({ searchParams }: PageProps<"/rent">) {
   const tenants = (tq.data ?? []) as Tenant[], pays = (pq.data ?? []) as unknown as Pay[];
   const ledgerPays: Payment[] = pays.map(p => ({ tenantId: p.tenant_id, month: p.month, amount: p.amount }));
   const rows = tenants.map(t => {
-    const stay = { id: t.id, join: t.join_date, leave: t.leave_date, plan: t.plan, rent: t.rent, rate: t.rate };
+    const stay = stayOf(t);
     return { t, r: dues(stay, month, ledgerPays, d.today, pg.due_day ?? 5), list: pays.filter(p => p.tenant_id === t.id) };
   }).filter(x => x.r.due || x.r.paid || x.r.balance)
     .sort((a, b) => b.r.balance - a.r.balance || a.t.name.localeCompare(b.t.name));
   const total = rows.reduce((s, x) => ({ due: s.due + x.r.due, paid: s.paid + x.r.paid, owed: s.owed + Math.max(0, x.r.balance) }), { due: 0, paid: 0, owed: 0 });
+  // an earlier month shows the room and bed names of that time
+  const at = month < d.today.slice(0, 7) ? istStart(addM(month, 1) + "-01") - 1 : undefined;
   const isNow = month === d.today.slice(0, 7);
-  const toRemind = d.current.filter(t => reminderDue({ id: t.id, join: t.join_date, leave: t.leave_date, plan: t.plan, rent: t.rent, rate: t.rate },
+  const toRemind = d.current.filter(t => reminderDue(stayOf(t),
     ledgerPays, d.today, pg.due_day ?? 5, pg.remind_days_before ?? 3)).length;
 
   return (
@@ -62,7 +65,7 @@ export default async function Rent({ searchParams }: PageProps<"/rent">) {
               <div className="card" key={t.id}>
                 <div className="row between">
                   <h3>{t.name} {r.late && <span className="pill">Late</span>}</h3>
-                  <span className="note">{left ? "Moved out" : bedName(t.bed_id ? d.bedIndex.get(t.bed_id) : undefined)} · {PLANS[t.plan]}</span>
+                  <span className="note">{left ? "Moved out" : bedNameAt(d, t.bed_id, at)} · {PLANS[t.plan]}</span>
                 </div>
                 <div className="kv">
                   <div><span>This month</span>{inr(r.due)}{t.plan !== "daily" && r.due > 0 && <> · due the {ordinal(r.day)}</>}</div>

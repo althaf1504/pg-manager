@@ -5,7 +5,9 @@
    prorated rent x nights in month / days in month for first and last months
    daily    rate x nights; with no leaving date, nights up to and including today */
 export type Plan = "monthly" | "cycle" | "prorated" | "daily";
-export type Stay = { id?: string; join: string; leave?: string | null; plan: Plan; rent?: number; rate?: number };
+/* The rent for every month before "before", kept when the rent changes. Stay.rent is the rent after the last change. */
+export type PastRent = { before: string; rent: number };
+export type Stay = { id?: string; join: string; leave?: string | null; plan: Plan; rent?: number; rate?: number; pastRents?: PastRent[] | null };
 export type Payment = { tenantId: string; month: string; amount: number };
 
 export const PLANS: Record<Plan, string> = {
@@ -34,16 +36,22 @@ export function nights(t: Stay, ym: string, today: string) {
 }
 export const cycleDay = (t: Stay, ym: string) => Math.min(+t.join.slice(8, 10), dim(ym));
 
+/* The monthly rent that applied in a month: the earliest change after it knows the older rent. */
+export function rentFor(t: Stay, ym: string) {
+  const past = (t.pastRents ?? []).filter(p => ym < p.before).sort((a, b) => (a.before < b.before ? -1 : 1))[0];
+  return +(past?.rent ?? t.rent ?? 0) || 0;
+}
+
 export function due(t: Stay, ym: string, today: string) {
-  const d = nights(t, ym, today);
+  const d = nights(t, ym, today), rent = rentFor(t, ym);
   if (!d) return 0;
   if (t.plan === "daily") return Math.round(d * (+(t.rate ?? 0) || 0));
   if (t.plan === "cycle") {
     const c = ym + "-" + p2(cycleDay(t, ym));
-    return c >= t.join && (!t.leave || c < t.leave) ? +(t.rent ?? 0) || 0 : 0;
+    return c >= t.join && (!t.leave || c < t.leave) ? rent : 0;
   }
-  if (t.plan === "prorated") return Math.round((+(t.rent ?? 0) || 0) * d / dim(ym));
-  return +(t.rent ?? 0) || 0;
+  if (t.plan === "prorated") return Math.round(rent * d / dim(ym));
+  return rent;
 }
 export const paid = (t: Stay, ym: string, pays: Payment[]) =>
   pays.filter(p => p.tenantId === t.id && p.month === ym).reduce((s, p) => s + (+p.amount || 0), 0);
@@ -56,6 +64,24 @@ export function earlier(t: Stay, ym: string, pays: Payment[], today: string) {
 export function ledger(t: Stay, ym: string, pays: Payment[], today: string) {
   const d = due(t, ym, today), e = earlier(t, ym, pays, today), p = paid(t, ym, pays);
   return { due: d, earlier: e, paid: p, balance: d + e - p };
+}
+
+/* The first month, from this one on, that the tenant hasn't paid anything for: no payment is recorded for it,
+   and money paid ahead doesn't cover it. */
+export function nextUnpaid(t: Stay, pays: Payment[], today: string) {
+  let m = today.slice(0, 7);
+  for (let i = 0; i < 60; i++, m = addM(m, 1)) {
+    const l = ledger(t, m, pays, today);
+    if (!l.paid && (l.balance > 0 || (!l.due && l.balance === 0))) break;
+  }
+  return m;
+}
+
+/* The tenant's rent fields after a change that starts in month "from". Months before it keep what they had. */
+export function changeRentFrom(t: Stay, rent: number, from: string): { rent: number; past_rents: PastRent[] } {
+  const old = rentFor(t, addM(from, -1));
+  const kept = (t.pastRents ?? []).filter(p => p.before < from);
+  return { rent, past_rents: old === rent ? kept : [...kept, { before: from, rent: old }] };
 }
 
 /* What a new tenant pays on joining: the join month's due, or the whole stay for a short daily stay. */

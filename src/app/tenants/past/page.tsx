@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { fdate, load, type Tenant } from "@/lib/data";
+import { bedNameAt, fdate, load, rentText, stayOf, type Tenant } from "@/lib/data";
+import { istStart } from "@/lib/names";
 import { pastFilter } from "@/lib/past";
 import { inr, PLANS } from "@/lib/rent";
 import Shell from "../../Shell";
 
 type Settled = { id: string; refund: number; refunded_on: string | null; deductions: number; deduction_note: string | null };
 type Row = Tenant & {
-  beds: { label: string; rooms: { name: string } | null } | null;
   payments: { amount: number; method: string | null }[];
   settlements: Settled | Settled[] | null;
 };
@@ -22,7 +22,7 @@ export default async function PastTenants({ searchParams }: PageProps<"/tenants/
   const q = (typeof sp.q === "string" ? sp.q : "").trim().slice(0, 60), filter = pastFilter(q);
   const page = Math.max(1, Math.min(1000, Math.floor(Number(sp.page)) || 1));
   const d = await load(db, pg.id);
-  let query = db.from("tenants").select("*, beds(label, rooms(name)), payments(amount, method), settlements(id, refund, refunded_on, deductions, deduction_note)")
+  let query = db.from("tenants").select("*, payments(amount, method), settlements(id, refund, refunded_on, deductions, deduction_note)")
     .eq("pg_id", pg.id).lte("leave_date", d.today);
   if (filter) query = query.or(filter);
   // one extra row tells whether there is a next page
@@ -45,11 +45,11 @@ export default async function PastTenants({ searchParams }: PageProps<"/tenants/
           const received = t.payments.filter(p => p.method !== "deposit" && p.method !== "waived").reduce((a, p) => a + p.amount, 0);
           return (
             <div className="card" key={t.id}>
-              <div className="row between"><h3>{t.name}</h3><span className="note">{t.beds ? `Room ${t.beds.rooms?.name}, bed ${t.beds.label}` : "Removed bed"}</span></div>
+              <div className="row between"><h3>{t.name}</h3><span className="note">{bedNameAt(d, t.bed_id, istStart(t.leave_date!))}</span></div>
               <div className="kv">
                 <div><span>Stay</span>{fdate(t.join_date)} to {fdate(t.leave_date)}</div>
                 <div><span>Phone</span>{t.phone}</div>
-                <div><span>Rent</span>{t.plan === "daily" ? `${inr(t.rate)}/day` : `${inr(t.rent)}/month`} · {PLANS[t.plan]}</div>
+                <div><span>Rent</span>{rentText(stayOf(t), d.today)} · {PLANS[t.plan]}</div>
                 <div><span>Rent received</span>{inr(received)}</div>
                 <div><span>Deposit</span>{inr(t.deposit)}</div>
                 <div><span>Settlement</span>{!s ? "Not settled" : s.refund > 0 ? `Refund ${inr(s.refund)}, ${s.refunded_on ? `paid ${fdate(s.refunded_on)}` : "not paid yet"}` : s.refund < 0 ? `Owes ${inr(-s.refund)}` : "Settled"}</div>

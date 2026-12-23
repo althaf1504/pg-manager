@@ -1,8 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import QRCode from "qrcode";
 import { ownerContext } from "@/lib/supabase/server";
-import { bedName, fdate, load } from "@/lib/data";
-import { inr, PLANS } from "@/lib/rent";
+import { bedName, fdate, load, rentText, stayOf } from "@/lib/data";
+import { PLANS } from "@/lib/rent";
 import { origin } from "@/lib/origin";
 import Shell from "../../Shell";
 import { replaceQr } from "../../actions";
@@ -25,7 +25,7 @@ export default async function BedPage({ params, searchParams }: PageProps<"/beds
         {t ? (
           <>
             <p><strong>{t.name}</strong> · {t.phone}</p>
-            <p className="note">Since {fdate(t.join_date)} · {PLANS[t.plan]} · {t.plan === "daily" ? `${inr(t.rate)}/day` : `${inr(t.rent)}/month`}
+            <p className="note">Since {fdate(t.join_date)} · {PLANS[t.plan]} · {rentText(stayOf(t), d.today)}
               {t.leave_date && ` · leaving ${fdate(t.leave_date)}`}</p>
             <p className="note">The QR code comes back once this bed is vacant.</p>
           </>

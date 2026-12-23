@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { bedName, fdate, load } from "@/lib/data";
+import { bedName, fdate, load, stayOf } from "@/lib/data";
 import { inr, type Payment } from "@/lib/rent";
 import { isLang, LANGS, recentlyReminded, reminderDue, reminderText, type Lang } from "@/lib/reminders";
 import { remindLinks } from "@/lib/dues";
@@ -22,7 +22,7 @@ export default async function Reminders() {
     .map(p => ({ tenantId: p.tenant_id, month: p.month, amount: p.amount }));
   const base = await origin(), fee = pg.late_fee ?? 0, before = pg.remind_days_before ?? 3;
   const items: Item[] = d.current.flatMap(t => {
-    const due = reminderDue({ id: t.id, join: t.join_date, leave: t.leave_date, plan: t.plan, rent: t.rent, rate: t.rate }, pays, d.today, pg.due_day ?? 5, before);
+    const due = reminderDue(stayOf(t), pays, d.today, pg.due_day ?? 5, before);
     if (!due) return [];
     const link = t.pay_token ? `${base}/pay/${t.pay_token}` : "";
     const texts = Object.fromEntries((Object.keys(LANGS) as Lang[]).map(l => [l, reminderText(l, due, t.name, pg.name, fee, link)])) as Record<Lang, string>;

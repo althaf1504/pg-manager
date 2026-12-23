@@ -47,6 +47,7 @@ export default async function Beds({ searchParams }: PageProps<"/">) {
             {d.rooms.map(r => (
               <div className="card" key={r.id}>
                 <div className="row between"><h3>Room {r.name}</h3><span className="note">{r.beds.filter(b => !d.tenantOn.has(b.id)).length} of {r.beds.length} free</span></div>
+                <Link className="btn" style={{ justifySelf: "start" }} href={`/rooms/${r.id}`} aria-label={`Edit room ${r.name}`}>Edit room</Link>
                 {(d.openByRoom.get(r.id) ?? 0) > 0 && <Link className="bed-foot" href={`/complaints?room=${r.id}`}>{d.openByRoom.get(r.id)} open complaint{d.openByRoom.get(r.id)! > 1 ? "s" : ""}</Link>}
                 <div className="beds">
                   {r.beds.map(b => {

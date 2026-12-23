@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase/server";
-import { fdate } from "@/lib/data";
-import { addM, inr, PLANS, todayIST, type Plan } from "@/lib/rent";
+import { fdate, rentText } from "@/lib/data";
+import { addM, inr, PLANS, todayIST, type PastRent, type Plan } from "@/lib/rent";
 import { dues, monthLabel, ordinal } from "@/lib/dues";
 import { CATEGORIES, STATUS } from "@/lib/tickets";
 import { raiseComplaint, submitClaim } from "./[token]/actions";
@@ -8,7 +8,7 @@ import { raiseComplaint, submitClaim } from "./[token]/actions";
 type Settlement = { leave: string; deposit: number; rent_charged: number; rent_paid: number; waived: number; deductions: number;
   note: string | null; refund: number; refund_method: string | null; refunded_on: string | null };
 type Info = { name: string; pg_name: string; upi_id: string | null; due_day?: number; room: string | null; bed: string | null; join: string; leave: string | null;
-  plan: Plan; rent: number; rate: number; deposit?: number;
+  plan: Plan; rent: number; past_rents?: PastRent[]; rate: number; deposit?: number;
   payments: { month: string; amount: number; method?: string | null; paid_on?: string }[];
   pending: { month: string; amount: number; utr: string }[];
   rejected?: { month: string; amount: number; utr: string }[];
@@ -39,7 +39,7 @@ export default async function StayView({ token, home, query, signOut }: { token:
   );
 
   const today = todayIST(), ym = today.slice(0, 7);
-  const stay = { id: "me", join: t.join, leave: t.leave, plan: t.plan, rent: t.rent, rate: t.rate };
+  const stay = { id: "me", join: t.join, leave: t.leave, plan: t.plan, rent: t.rent, rate: t.rate, pastRents: t.past_rents };
   const pays = t.payments.map(p => ({ tenantId: "me", month: p.month, amount: p.amount }));
   const l = dues(stay, ym, pays, today, t.due_day ?? 5);
   const waiting = t.pending.reduce((a, p) => a + p.amount, 0);
@@ -154,7 +154,7 @@ export default async function StayView({ token, home, query, signOut }: { token:
             <div><span>Joined</span>{fdate(t.join)}</div>
             {t.leave && <div><span>Leaving</span>{fdate(t.leave)}</div>}
             <div><span>Rent plan</span>{PLANS[t.plan]}</div>
-            <div><span>Rent</span>{t.plan === "daily" ? `${inr(t.rate)}/day` : `${inr(t.rent)}/month`}</div>
+            <div><span>Rent</span>{rentText(stay, today)}</div>
             {t.deposit !== undefined && <div><span>Deposit</span>{inr(t.deposit)}</div>}
           </div>
           <p className="note" style={{ margin: 0 }}>Something wrong here? Ask your PG owner to correct it.</p>
