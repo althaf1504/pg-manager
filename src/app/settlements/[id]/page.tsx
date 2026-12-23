@@ -31,6 +31,12 @@ export default async function Receipt({ params, searchParams }: PageProps<"/sett
       </div>
       {error && <p className="err noprint" role="alert">{String(error)}</p>}
       {ok && <p className="ok noprint" role="status">{String(ok)}</p>}
+      {s.leave_date > today && (
+        <div className="card noprint" style={{ marginBottom: 16 }}>
+          <p style={{ margin: 0, color: "var(--warn)" }}>{t?.name} is settled but not moved out yet. They keep the bed until {fdate(s.leave_date)}.</p>
+          <Link className="btn p" style={{ justifySelf: "start" }} href={`/tenants/${s.tenant_id}/settle?redo=1`}>Leaving earlier? Move out now</Link>
+        </div>
+      )}
       <div className="card receipt">
         <div><h2>{pg.name}</h2><p className="sub" style={{ margin: 0 }}>Move-out settlement and deposit refund</p></div>
         <div className="kv">

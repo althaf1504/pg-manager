@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { ownerContext } from "@/lib/supabase/server";
 import { todayIST } from "@/lib/rent";
 import { rentCharged } from "@/lib/settle";
-import type { Tenant } from "@/lib/data";
+import { fdate, type Tenant } from "@/lib/data";
 
 /* Move-out settlement. The rent charged is worked out here from the database, never taken from the form. */
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -14,21 +14,30 @@ async function owner() { const c = await ownerContext(); if (!c.user || !c.pg) r
 
 export async function settleTenant(f: FormData) {
   const { db, pg } = await owner();
-  const id = s(f, "id"), leave = s(f, "leave"), method = s(f, "method");
-  const back = (msg: string): never => redirect(`/tenants/${id}/settle?leave=${leave}&error=${encodeURIComponent(msg)}`);
+  const id = s(f, "id"), leave = s(f, "leave"), method = s(f, "method"), replace = s(f, "replace");
+  let redo = replace ? "&redo=1" : "";
+  const back = (msg: string): never => redirect(`/tenants/${id}/settle?leave=${leave}${redo}&error=${encodeURIComponent(msg)}`);
   if (!isDate(leave)) back("Pick the leaving date");
   const { data: t } = await db.from("tenants").select("*").eq("id", id).eq("pg_id", pg.id).maybeSingle();
   if (!t) return back("Tenant not found");
   const x = t as Tenant;
   if (leave <= x.join_date) back("Leaving date must be after the joining date");
-  const charged = rentCharged({ id: x.id, join: x.join_date, plan: x.plan, rent: x.rent, rate: x.rate }, leave, todayIST());
+  const today = todayIST();
+  const charged = rentCharged({ id: x.id, join: x.join_date, plan: x.plan, rent: x.rent, rate: x.rate }, leave, today);
+  // Settling again with another leaving date: the old settlement (and the ledger entries it made) goes first.
+  if (replace) {
+    const { error } = await db.from("settlements").delete().eq("id", replace).eq("tenant_id", id).eq("pg_id", pg.id);
+    if (error) back(error.message);
+    redo = "";
+  }
   const { data, error } = await db.rpc("settle_move_out", {
     p_tenant: id, p_leave: leave, p_charged: charged, p_waived: n(f, "waived"), p_deductions: n(f, "deductions"),
     p_note: s(f, "note") || null, p_method: method || null, p_refunded_on: isDate(s(f, "refunded_on")) ? s(f, "refunded_on") : null,
   });
-  if (error) back(error.code === "P0001" ? error.message : "Could not save the settlement. Check the amounts.");
+  if (error) back((error.code === "P0001" ? error.message : "Could not save the settlement. Check the amounts.")
+    + (replace ? " The earlier settlement was removed, so settle again below." : ""));
   revalidatePath("/", "layout");
-  redirect(`/settlements/${data}?ok=${encodeURIComponent(`${x.name} is settled`)}`);
+  redirect(`/settlements/${data}?ok=${encodeURIComponent(leave > today ? `${x.name} is settled and keeps the bed until ${fdate(leave)}` : `${x.name} is settled and moved out`)}`);
 }
 
 export async function markRefunded(f: FormData) {
