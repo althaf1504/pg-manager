@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { bedName, fdate, load, type Tenant } from "@/lib/data";
+import { bedNameAt, fdate, load, stayOf, type Tenant } from "@/lib/data";
+import { istStart } from "@/lib/names";
 import { inr, PLANS } from "@/lib/rent";
 import { settle } from "@/lib/settle";
 import Shell from "../../../Shell";
@@ -25,14 +26,14 @@ export default async function Settle({ params, searchParams }: PageProps<"/tenan
   if (old && redo !== "1") redirect(`/settlements/${old.id}`);
   const lv = typeof leave === "string" && /^\d{4}-\d{2}-\d{2}$/.test(leave) && leave > t.join_date ? leave : old && d.today > t.join_date ? d.today : t.leave_date ?? d.today;
   const pays = (pq.data ?? []).filter(p => !old || p.settlement_id !== old.id).map(p => ({ tenantId: p.tenant_id as string, month: p.month as string, amount: p.amount as number }));
-  const s = settle({ id: t.id, join: t.join_date, plan: t.plan, rent: t.rent, rate: t.rate, deposit: t.deposit }, lv, pays, d.today);
+  const s = settle({ ...stayOf(t), deposit: t.deposit }, lv, pays, d.today);
   return (
     <Shell pgName={pg.name} tab="tenants" pending={d.waiting} openTickets={d.openTickets} ok={ok as string} error={(error as string) || tq.error?.message || pq.error?.message}>
       <div className="list narrow">
         <Link href="/tenants" className="note">‹ Tenants</Link>
         <div className="card">
           <h2>Settle and move out: {t.name}</h2>
-          <p className="note" style={{ margin: 0 }}>{bedName(t.bed_id ? d.bedIndex.get(t.bed_id) : undefined)} · joined {fdate(t.join_date)} · {PLANS[t.plan]}</p>
+          <p className="note" style={{ margin: 0 }}>{bedNameAt(d, t.bed_id, t.leave_date && t.leave_date <= d.today ? istStart(t.leave_date) : undefined)} · joined {fdate(t.join_date)} · {PLANS[t.plan]}</p>
           {old && <p className="note" style={{ margin: 0 }}>Already settled for {fdate(old.leave_date)}. Saving below replaces that settlement and its receipt.</p>}
           <form className="row" method="get">
             {old && <input type="hidden" name="redo" value="1" />}

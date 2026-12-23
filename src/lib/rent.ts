@@ -5,7 +5,9 @@
    prorated rent x nights in month / days in month for first and last months
    daily    rate x nights; with no leaving date, nights up to and including today */
 export type Plan = "monthly" | "cycle" | "prorated" | "daily";
-export type Stay = { id?: string; join: string; leave?: string | null; plan: Plan; rent?: number; rate?: number };
+/* The rent for every month before "before", kept when the rent changes. Stay.rent is the rent after the last change. */
+export type PastRent = { before: string; rent: number };
+export type Stay = { id?: string; join: string; leave?: string | null; plan: Plan; rent?: number; rate?: number; pastRents?: PastRent[] | null };
 export type Payment = { tenantId: string; month: string; amount: number };
 
 export const PLANS: Record<Plan, string> = {
@@ -34,16 +36,22 @@ export function nights(t: Stay, ym: string, today: string) {
 }
 export const cycleDay = (t: Stay, ym: string) => Math.min(+t.join.slice(8, 10), dim(ym));
 
+/* The monthly rent that applied in a month: the earliest change after it knows the older rent. */
+export function rentFor(t: Stay, ym: string) {
+  const past = (t.pastRents ?? []).filter(p => ym < p.before).sort((a, b) => (a.before < b.before ? -1 : 1))[0];
+  return +(past?.rent ?? t.rent ?? 0) || 0;
+}
+
 export function due(t: Stay, ym: string, today: string) {
-  const d = nights(t, ym, today);
+  const d = nights(t, ym, today), rent = rentFor(t, ym);
   if (!d) return 0;
   if (t.plan === "daily") return Math.round(d * (+(t.rate ?? 0) || 0));
   if (t.plan === "cycle") {
     const c = ym + "-" + p2(cycleDay(t, ym));
-    return c >= t.join && (!t.leave || c < t.leave) ? +(t.rent ?? 0) || 0 : 0;
+    return c >= t.join && (!t.leave || c < t.leave) ? rent : 0;
   }
-  if (t.plan === "prorated") return Math.round((+(t.rent ?? 0) || 0) * d / dim(ym));
-  return +(t.rent ?? 0) || 0;
+  if (t.plan === "prorated") return Math.round(rent * d / dim(ym));
+  return rent;
 }
 export const paid = (t: Stay, ym: string, pays: Payment[]) =>
   pays.filter(p => p.tenantId === t.id && p.month === ym).reduce((s, p) => s + (+p.amount || 0), 0);

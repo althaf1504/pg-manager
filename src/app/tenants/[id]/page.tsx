@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { bedName, fdate, load, type Tenant } from "@/lib/data";
+import { bedName, fdate, load, rentText, stayOf, type Tenant } from "@/lib/data";
 import { age, isIdPath } from "@/lib/ids";
-import { inr, PLANS } from "@/lib/rent";
+import { addM, inr, PLANS } from "@/lib/rent";
+import { monthLabel } from "@/lib/dues";
 import Shell from "../../Shell";
 import IdLinks from "../../IdLinks";
 import { deleteTenantId } from "../../owner-actions";
@@ -27,7 +28,8 @@ export default async function TenantPage({ params, searchParams }: PageProps<"/t
     ["Emergency contact", t.emergency_name && `${t.emergency_name}${t.emergency_relation ? ` (${t.emergency_relation})` : ""} · ${t.emergency_phone}`],
     ["ID proof", t.id_type && `${t.id_type} ending ${t.id_last4}`],
     ["Joined", fdate(t.join_date)], ["Leaving date", fdate(t.leave_date)],
-    ["Rent", `${PLANS[t.plan]}, ${t.plan === "daily" ? `${inr(t.rate)}/day` : `${inr(t.rent)}/month`}`], ["Deposit", inr(t.deposit)],
+    ["Rent", `${PLANS[t.plan]}, ${rentText(stayOf(t), d.today)}`], ["Deposit", inr(t.deposit)],
+    ...(t.past_rents?.length ? [["Earlier rent", t.past_rents.map(p => `${inr(p.rent)} until ${monthLabel(addM(p.before, -1))}`).join(", ")] as [string, string]] : []),
   ];
   return (
     <Shell pgName={pg.name} tab="tenants" pending={d.waiting} openTickets={d.openTickets} ok={ok as string} error={(error as string) || d.error}>

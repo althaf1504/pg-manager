@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { load } from "@/lib/data";
+import { load, rentText, stayOf } from "@/lib/data";
+import { addM, inr } from "@/lib/rent";
+import { monthLabel } from "@/lib/dues";
 import { bedUses, deleteBlock, MAX_BEDS, nextLabel, sumUses } from "@/lib/rooms";
 import Shell from "../../Shell";
-import { addBed, deleteBed, deleteRoom, renameBed, saveRoom } from "../../room-actions";
+import { addBed, changeRent, deleteBed, deleteRoom, renameBed, saveRoom } from "../../room-actions";
 
 /* Edit one room and its beds. Delete is offered only for a bed or room nobody has lived in; the actions check again. */
 export default async function RoomPage({ params, searchParams }: PageProps<"/rooms/[id]">) {
@@ -16,10 +18,17 @@ export default async function RoomPage({ params, searchParams }: PageProps<"/roo
   const d = await load(db, pg.id);
   const room = d.rooms.find(r => r.id === id);
   if (!room) notFound();
-  const [uses, tickets] = await Promise.all([
+  const ym = d.today.slice(0, 7), next = addM(ym, 1);
+  const staying = room.beds.flatMap(b => { const t = d.tenantOn.get(b.id); return t && t.plan !== "daily" ? [{ t, label: b.label }] : []; });
+  const [uses, tickets, paid, settled] = await Promise.all([
     bedUses(db, room.beds.map(b => b.id), d.today),
     db.from("tickets").select("id").eq("room_id", id).limit(1),
+    db.from("payments").select("tenant_id,amount").eq("month", ym).in("tenant_id", staying.map(x => x.t.id)),
+    db.from("settlements").select("tenant_id").in("tenant_id", staying.map(x => x.t.id)),
   ]);
+  const paidNow = (t: string) => (paid.data ?? []).filter(p => p.tenant_id === t).reduce((a, p) => a + (p.amount as number), 0);
+  // a settled tenant's figures are final
+  const canChange = staying.filter(x => !(settled.data ?? []).some(y => y.tenant_id === x.t.id));
   const unknown = "Could not check who has used this. Reload the page to try again.";
   const roomBlock = !uses || tickets.error ? unknown : deleteBlock("room", sumUses(uses.values(), tickets.data.length));
   return (
@@ -27,14 +36,33 @@ export default async function RoomPage({ params, searchParams }: PageProps<"/roo
       <div className="list narrow">
         <Link href="/" className="note">‹ Beds</Link>
         <h2>Edit room {room.name}</h2>
-        <form action={saveRoom} className="card" key={`${room.name}-${room.rent}`}>
+        <form action={saveRoom} className="card" key={room.name}>
+          <input type="hidden" name="room" value={id} />
+          <label>Room name<input name="name" required maxLength={40} defaultValue={room.name} /></label>
+          <p className="note" style={{ margin: 0 }}>The new name is used from today. Past tenants, receipts and earlier months keep the old name.</p>
+          <div className="row"><button className="p">Save name</button></div>
+        </form>
+
+        <form action={changeRent} className="card" key={`${room.rent}-${canChange.map(x => `${x.t.id}${x.t.rent}`).join()}`}>
           <input type="hidden" name="room" value={id} />
           <div className="grid">
-            <label>Room name<input name="name" required maxLength={40} defaultValue={room.name} /></label>
             <label>Monthly rent per bed (₹)<input name="rent" type="number" min={0} max={10000000} required defaultValue={room.rent} /></label>
+            <label>New rent starts<select name="from" defaultValue={ym}><option value={ym}>{monthLabel(ym)} (this month)</option><option value={next}>{monthLabel(next)}</option></select></label>
           </div>
-          <p className="note" style={{ margin: 0 }}>The new rent is for new tenants. People already staying keep the rent you agreed with them.</p>
-          <div className="row"><button className="p">Save room</button></div>
+          {canChange.length > 0 && (
+            <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+              <legend className="note" style={{ padding: 0 }}>Also change it for</legend>
+              {canChange.map(({ t, label }) => (
+                <label key={t.id} className="row" style={{ gap: 8, flexWrap: "nowrap", minHeight: 44 }}>
+                  <input type="checkbox" name="tenant" value={t.id} defaultChecked={t.rent === room.rent} style={{ width: "auto", flexShrink: 0 }} />
+                  <span><strong style={{ color: "var(--ink)" }}>{t.name}</strong>, bed {label} · pays {rentText(stayOf(t), d.today)}
+                    {t.rent !== room.rent && " (not the room's rent)"}{paidNow(t.id) > 0 && ` · already paid ${inr(paidNow(t.id))} for ${monthLabel(ym)}`}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <p className="note" style={{ margin: 0 }}>Months before that keep the old rent. If someone already paid this month and you raise the rent from this month, they owe the difference. New tenants get the new rent right away.</p>
+          <div className="row"><button className="p">Save rent</button></div>
         </form>
 
         <h3>Beds</h3>

@@ -35,6 +35,10 @@ database, puts that tenant in, and rejects the rest, so two approvals at the sam
 "Edit room" on the Beds tab opens `/rooms/<id>`: rename the room, change its rent, add, rename or delete beds, or delete the room.
 Only a bed or room that no tenant has ever lived in can be deleted, because past tenants' records show where they stayed.
 
+A rename applies from that day: past tenants, receipts and earlier months keep the old name (`name_changes`). A new rent starts this
+month or next month, for the tenants the owner ticks; earlier months keep the old rent (`tenants.past_rents`, `rentFor` in
+`src/lib/rent.ts`). Both need `supabase/migrations/0013_room_history.sql`.
+
 ## Rent plans (`src/lib/rent.ts`, shared with the dashboard)
 - `cycle`: full rent due on the join day each month (last day in shorter months)
 - `monthly`: full rent for every calendar month the stay touches
@@ -44,10 +48,10 @@ Only a bed or room that no tenant has ever lived in can be deleted, because past
 ## Set up
 1. Create a Supabase project. In the SQL editor, run `supabase/migrations/0001_init.sql`.
 2. In Supabase, go to Authentication > URL Configuration. Set the Site URL to your app address, and add `<your app>/auth/confirm` as a redirect URL.
-3. Also run the other files in `supabase/migrations/` in order (0002 to 0011).
+3. Also run the other files in `supabase/migrations/` in order (0002 to 0013).
 4. Copy `.env.example` to `.env.local` and fill it in from Supabase Settings > API (the publishable key, never the secret key).
 5. Run `npm install` and then `npm run dev`.
 
 ## Tests
 - `npm test`: rent maths
-- Database rules: on an empty Postgres 15+, run `psql -f supabase/tests/stub_auth.sql -f supabase/migrations/0001_init.sql -f supabase/migrations/0002_upi_claims_move_tenant.sql -f supabase/migrations/0003_security_hardening.sql -f supabase/tests/signup_test.sql -f supabase/tests/payments_move_test.sql -f supabase/tests/security_test.sql`, then the remaining migrations (0004 to 0012) and the numbered `supabase/tests/NN_*_test.sql` files in order, then `PSQL="psql ..." supabase/tests/race_test.sh`
+- Database rules: on an empty Postgres 15+, run `psql -f supabase/tests/stub_auth.sql -f supabase/migrations/0001_init.sql -f supabase/migrations/0002_upi_claims_move_tenant.sql -f supabase/migrations/0003_security_hardening.sql -f supabase/tests/signup_test.sql -f supabase/tests/payments_move_test.sql -f supabase/tests/security_test.sql`, then the remaining migrations (0004 to 0013) and the numbered `supabase/tests/NN_*_test.sql` files in order, then `PSQL="psql ..." supabase/tests/race_test.sh`

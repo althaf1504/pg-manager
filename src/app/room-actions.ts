@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { ownerContext } from "@/lib/supabase/server";
 import { deleteRejectedIds } from "@/lib/ids";
-import { todayIST } from "@/lib/rent";
+import { inr, todayIST } from "@/lib/rent";
+import { monthLabel } from "@/lib/dues";
 import { bedUses, deleteBlock, MAX_BEDS, sumUses } from "@/lib/rooms";
 
 /* Edit a room: rename it, change its rent, add, rename or delete beds, delete the room. */
@@ -26,12 +27,21 @@ async function openRoom(f: FormData) {
 
 export async function saveRoom(f: FormData) {
   const { db, room, path } = await openRoom(f);
-  const name = s(f, "name"), rent = Math.round(Number(s(f, "rent") || NaN));
+  const name = s(f, "name");
   if (!name || name.length > 40) return fail(path, "Enter a room name of up to 40 characters");
-  if (!(rent >= 0 && rent <= 10_000_000)) return fail(path, "Enter the monthly rent per bed");
-  const { error } = await db.from("rooms").update({ name, rent }).eq("id", room.id);
+  const { error } = await db.from("rooms").update({ name }).eq("id", room.id);
   if (error) fail(path, error.code === "23505" ? `Room ${name} already exists` : error.message);
-  done(path, "Room saved");
+  done(path, name === room.name ? "Name saved" : `Room ${room.name} is now room ${name}. Earlier records keep the old name.`);
+}
+
+/* The new rent, for new tenants and for the ticked ones, from this month or the next. Earlier months keep the old rent. */
+export async function changeRent(f: FormData) {
+  const { db, room, path } = await openRoom(f);
+  const rent = Math.round(Number(s(f, "rent") || NaN)), from = s(f, "from");
+  if (!(rent >= 0 && rent <= 10_000_000)) return fail(path, "Enter the monthly rent per bed");
+  const { data, error } = await db.rpc("change_room_rent", { p_room: room.id, p_rent: rent, p_from: from, p_tenants: f.getAll("tenant").map(String) });
+  if (error) return fail(path, error.code === "P0001" ? error.message : "Could not change the rent. Nothing was changed. Try again.");
+  done(path, `Rent is now ${inr(rent)}${data ? ` for ${data} tenant${data > 1 ? "s" : ""} from ${monthLabel(from)}, and` : ""} for new tenants`);
 }
 
 export async function addBed(f: FormData) {

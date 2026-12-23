@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
 import { load } from "@/lib/data";
+import { nameAt } from "@/lib/names";
 import { ago, CATEGORIES, SHORT, STATUS, type Ticket } from "@/lib/tickets";
 import Shell from "../Shell";
 import { deleteTicket, logTicket, updateTicket } from "../ticket-actions";
@@ -36,11 +37,11 @@ export default async function Complaints({ searchParams }: PageProps<"/complaint
         {groups.map(g => (
           <div className="list" key={g.id ?? "common"}>
             <h2>{g.id ? `Room ${roomName.get(g.id) ?? ""}` : "Common area"}</h2>
-            {g.list.map(t => (
+            {g.list.map(t => { const now = roomName.get(t.room_id ?? "") ?? "", then = t.room_id ? nameAt(d.names, t.room_id, now, Date.parse(t.created_at)) : now; return (
               <div className="card" key={t.id}>
                 <div className="row between">
                   <h3>{SHORT[t.category] ?? t.category} <span className={"pill" + (t.status === "resolved" ? " done" : t.status === "in_progress" ? " mid" : "")}>{STATUS[t.status]}</span></h3>
-                  <span className="note">{t.tenants ? `${t.tenants.name} · ${t.tenants.phone}` : "Logged by you"} · {ago(t.created_at, d.today)}</span>
+                  <span className="note">{t.tenants ? `${t.tenants.name} · ${t.tenants.phone}` : "Logged by you"} · {ago(t.created_at, d.today)}{then !== now && ` · Room ${then} at that time`}</span>
                 </div>
                 <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{t.description}</p>
                 <form action={updateTicket} className="grid">
@@ -51,7 +52,7 @@ export default async function Complaints({ searchParams }: PageProps<"/complaint
                 </form>
                 <form action={deleteTicket}><input type="hidden" name="id" value={t.id} /><button className="q">Delete</button></form>
               </div>
-            ))}
+            ); })}
           </div>
         ))}
         <details>

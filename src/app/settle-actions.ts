@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { ownerContext } from "@/lib/supabase/server";
 import { todayIST } from "@/lib/rent";
 import { rentCharged } from "@/lib/settle";
-import { fdate, type Tenant } from "@/lib/data";
+import { fdate, stayOf, type Tenant } from "@/lib/data";
 
 /* Move-out settlement. The rent charged is worked out here from the database, never taken from the form. */
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -23,7 +23,7 @@ export async function settleTenant(f: FormData) {
   const x = t as Tenant;
   if (leave <= x.join_date) back("Leaving date must be after the joining date");
   const today = todayIST();
-  const charged = rentCharged({ id: x.id, join: x.join_date, plan: x.plan, rent: x.rent, rate: x.rate }, leave, today);
+  const charged = rentCharged(stayOf(x), leave, today);
   // Settling again with another leaving date: the old settlement (and the ledger entries it made) goes first.
   if (replace) {
     const { error } = await db.from("settlements").delete().eq("id", replace).eq("tenant_id", id).eq("pg_id", pg.id);

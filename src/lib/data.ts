@@ -1,12 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { todayIST } from "./rent";
+import { addM, inr, rentFor, todayIST, type PastRent, type Stay } from "./rent";
+import { nameAt, namesFrom, type NameChange } from "./names";
+import { monthLabel } from "./dues";
 
 export type Bed = { id: string; label: string; signup_token: string | null };
 export type Room = { id: string; name: string; rent: number; beds: Bed[] };
 export type Tenant = { id: string; bed_id: string | null; name: string; phone: string; email: string | null; id_type: string | null;
   id_last4: string | null; occupation: string | null; org: string | null; address: string | null; emergency_name: string | null;
   emergency_phone: string | null; join_date: string; leave_date: string | null; plan: "monthly" | "cycle" | "prorated" | "daily";
-  rent: number; rate: number; deposit: number; pay_token: string | null;
+  rent: number; past_rents?: PastRent[] | null; rate: number; deposit: number; pay_token: string | null;
   language?: string | null; last_reminded_on?: string | null;
   dob: string | null; gender: string | null; guardian_name: string | null; emergency_relation: string | null; vehicle_no: string | null; id_files: string[] };
 export type Claim = { id: string; tenant_id: string; month: string; amount: number; utr: string; paid_on: string; created_at: string };
@@ -17,13 +19,14 @@ export type Request = Omit<Tenant, "id" | "leave_date" | "plan" | "rent" | "rate
    own PGs; the pg filter keeps an owner's several PGs apart. */
 export async function load(db: SupabaseClient, pg: string) {
   const today = todayIST();
-  const [rooms, tenants, reqs, claims, tickets] = await Promise.all([
+  const [rooms, tenants, reqs, claims, tickets, renames] = await Promise.all([
     db.from("rooms").select("id,name,rent,beds(id,label,signup_token)").eq("pg_id", pg).order("name"),
     db.from("tenants").select("*").eq("pg_id", pg).or(`leave_date.is.null,leave_date.gt.${today}`).order("join_date"),
     // oldest first: when two people ask for the same bed, the first to ask is listed first
     db.from("signup_requests").select("*").eq("pg_id", pg).eq("status", "pending").order("created_at", { ascending: true }),
     db.from("payment_claims").select("id,tenant_id,month,amount,utr,paid_on,created_at").eq("pg_id", pg).eq("status", "pending").order("created_at"),
     db.from("tickets").select("room_id").eq("pg_id", pg).neq("status", "resolved"),
+    db.from("name_changes").select("room_id,bed_id,old_name,changed_at").eq("pg_id", pg),
   ]);
   const openByRoom = new Map<string | null, number>();
   for (const t of (tickets.data ?? []) as { room_id: string | null }[]) openByRoom.set(t.room_id, (openByRoom.get(t.room_id) ?? 0) + 1);
@@ -34,10 +37,31 @@ export async function load(db: SupabaseClient, pg: string) {
   const claimList = (claims.data ?? []) as Claim[];
   const bedIndex = new Map(roomList.flatMap(r => r.beds.map(b => [b.id, { room: r, bed: b }] as const)));
   const tenantOn = new Map(current.filter(t => t.bed_id).map(t => [t.bed_id!, t]));
+  const names = namesFrom((renames.data ?? []) as NameChange[]);
+  // no such table: migration 0013 not applied yet, so nothing was ever renamed
+  const renameError = ["PGRST205", "42P01"].includes(renames.error?.code ?? "") ? undefined : renames.error?.message;
   const bedCount = bedIndex.size;
-  return { today, rooms: roomList, current, pending, claims: claimList, waiting: pending.length + claimList.length, openTickets: tickets.data?.length ?? 0, openByRoom, bedIndex, tenantOn, bedCount,
+  return { today, rooms: roomList, current, pending, claims: claimList, waiting: pending.length + claimList.length, openTickets: tickets.data?.length ?? 0, openByRoom, bedIndex, names, tenantOn, bedCount,
     figs: [["Beds", bedCount], ["Vacant", bedCount - tenantOn.size, true], ["Pending", pending.length]] as [string, number, boolean?][],
-    error: rooms.error?.message || tenants.error?.message || reqs.error?.message || claims.error?.message };
+    error: rooms.error?.message || tenants.error?.message || reqs.error?.message || claims.error?.message || renameError };
 }
 export const bedName = (x?: { room: Room; bed: Bed }) => (x ? `Room ${x.room.name}, bed ${x.bed.label}` : "Removed bed");
 export const fdate = (s?: string | null) => (s ? new Date(s + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
+
+/* The bed's name at a moment (ms), or today's name when no moment is given. */
+export function bedNameAt(d: Pick<Awaited<ReturnType<typeof load>>, "bedIndex" | "names">, bed: string | null, at?: number) {
+  const x = bed ? d.bedIndex.get(bed) : undefined;
+  if (!x || at === undefined) return bedName(x);
+  return `Room ${nameAt(d.names, x.room.id, x.room.name, at)}, bed ${nameAt(d.names, x.bed.id, x.bed.label, at)}`;
+}
+
+export const stayOf = (t: Pick<Tenant, "id" | "join_date" | "leave_date" | "plan" | "rent" | "rate" | "past_rents">): Stay =>
+  ({ id: t.id, join: t.join_date, leave: t.leave_date, plan: t.plan, rent: t.rent, rate: t.rate, pastRents: t.past_rents });
+
+/* The rent to show for a tenant: this month's, with a change that is still to come. For someone who left, their last rent. */
+export function rentText(s: Stay, today: string) {
+  if (s.plan === "daily") return `${inr(s.rate ?? 0)}/day`;
+  const last = s.leave && s.leave <= today ? new Date(Date.parse(s.leave) - 864e5).toISOString() : today;
+  const ym = last.slice(0, 7), now = rentFor(s, ym), next = addM(ym, 1), later = rentFor(s, next);
+  return `${inr(now)}/month${last === today && later !== now ? `, ${inr(later)} from ${monthLabel(next)}` : ""}`;
+}

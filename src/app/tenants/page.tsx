@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { bedName, fdate, load } from "@/lib/data";
+import { bedName, fdate, load, rentText, stayOf } from "@/lib/data";
 import { firstPayment, inr, PLANS, todayIST } from "@/lib/rent";
 import Shell from "../Shell";
 import { moveOut } from "../actions";
@@ -47,8 +47,8 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
                 <div><span>Phone</span>{t.phone}</div>
                 <div><span>Joined</span>{fdate(t.join_date)}</div>
                 <div><span>Rent plan</span>{PLANS[t.plan]}</div>
-                <div><span>Rent</span>{t.plan === "daily" ? `${inr(t.rate)}/day` : `${inr(t.rent)}/month`}</div>
-                <div><span>First payment</span>{inr(firstPayment({ join: t.join_date, leave: t.leave_date, plan: t.plan, rent: t.rent, rate: t.rate }, d.today))}</div>
+                <div><span>Rent</span>{rentText(stayOf(t), d.today)}</div>
+                <div><span>First payment</span>{inr(firstPayment(stayOf(t), d.today))}</div>
                 <div><span>Deposit</span>{inr(t.deposit)}</div>
                 <div><span>ID proof</span>{t.id_type ? `${t.id_type} ending ${t.id_last4}` : "—"}</div>
                 <div><span>Emergency contact</span>{t.emergency_name ? `${t.emergency_name} · ${t.emergency_phone}` : "—"}</div>
