@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rentCharged, settle } from "./settle.ts";
+import { pastFilter } from "./past.ts";
 import type { Stay } from "./rent.ts";
 
 const T = "2026-12-21";
@@ -31,4 +32,12 @@ test("rent paid ahead comes back with the deposit", () => {
   const s = settle({ id: "a", join: "2026-11-15", plan: "cycle", rent: 6000, deposit: 5000 }, "2026-12-15", [{ tenantId: "a", month: "2026-11", amount: 9000 }], T);
   assert.equal(s.ahead, 3000);
   assert.equal(s.refund, 8000);
+});
+
+test("past tenant search: name words in any order, phone by digits, nothing else reaches the filter", () => {
+  assert.equal(pastFilter("  "), null);
+  assert.equal(pastFilter(",)(*%"), null);
+  assert.equal(pastFilter("Kumar, ra)vi"), "and(name.ilike.*Kumar*,name.ilike.*ra*,name.ilike.*vi*)");
+  assert.equal(pastFilter("98 7"), 'and(name.ilike.*98*,name.ilike.*7*),phone.match."9[^0-9]*8[^0-9]*7"');
+  assert.ok(pastFilter("+91 98")!.endsWith(',phone.match."9[^0-9]*1[^0-9]*9[^0-9]*8",phone.match."9[^0-9]*8"'));
 });

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
 import { fdate, load, type Tenant } from "@/lib/data";
+import { pastFilter } from "@/lib/past";
 import { inr, PLANS } from "@/lib/rent";
 import Shell from "../../Shell";
 
@@ -18,13 +19,12 @@ export default async function PastTenants({ searchParams }: PageProps<"/tenants/
   const sp = await searchParams;
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
-  // letters, digits and spaces only: the text goes inside a PostgREST filter
-  const q = (typeof sp.q === "string" ? sp.q : "").replace(/[^\p{L}\p{M}\p{N} ]/gu, " ").trim().slice(0, 60);
+  const q = (typeof sp.q === "string" ? sp.q : "").trim().slice(0, 60), filter = pastFilter(q);
   const page = Math.max(1, Math.min(1000, Math.floor(Number(sp.page)) || 1));
   const d = await load(db, pg.id);
   let query = db.from("tenants").select("*, beds(label, rooms(name)), payments(amount, method), settlements(id, refund, refunded_on, deductions, deduction_note)")
     .eq("pg_id", pg.id).lte("leave_date", d.today);
-  if (q) query = query.or(`name.ilike.*${q}*,phone.ilike.*${q}*`);
+  if (filter) query = query.or(filter);
   // one extra row tells whether there is a next page
   const { data, error } = await query.order("leave_date", { ascending: false }).order("id").range((page - 1) * PAGE, page * PAGE);
   const all = (data ?? []) as Row[], rows = all.slice(0, PAGE);
