@@ -34,3 +34,22 @@ export function remindLinks(phone: string, text: string) {
   const m = encodeURIComponent(text);
   return { whatsapp: `https://wa.me/${d}?text=${m}`, sms: `sms:+${d}?&body=${m}` };
 }
+
+export type ToPay = { label: string; amount: string; note: string; owes: boolean; late: boolean };
+
+/* What a tenant has to pay as of today, in words for the owner. r is their dues() row for this month. */
+export function toPay(t: Stay, r: Row, today: string): ToPay {
+  const left = !!t.leave && t.leave <= today;
+  const label = left ? "Rent still owed" : "To pay now";
+  if (r.balance <= 0) {
+    const early = t.join > today && r.balance === 0 && !r.paid;
+    return { label, owes: false, late: false, amount: r.balance < 0 ? `${inr(-r.balance)} paid ahead` : early ? "Nothing yet" : "Paid up",
+      note: early ? "Not joined yet" : "" };
+  }
+  const parts: string[] = [];
+  if (r.due > 0) parts.push(`${inr(r.due)} for ${monthLabel(today.slice(0, 7))}${t.plan === "daily" ? "" : `, due the ${ordinal(r.day)}`}`);
+  if (r.earlier > 0) parts.push(`${inr(r.earlier)} from earlier months`);
+  if (r.earlier < 0) parts.push(`${inr(-r.earlier)} paid ahead`);
+  if (r.paid > 0) parts.push(`${inr(r.paid)} paid this month`);
+  return { label, owes: true, late: r.late, amount: inr(r.balance), note: parts.join(" · ") };
+}

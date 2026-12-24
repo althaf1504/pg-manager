@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { fdate, load, placeOf, rentText, stayOf, type Tenant } from "@/lib/data";
-import { age, isIdPath } from "@/lib/ids";
+import { fdate, load, loadPayments, placeOf, stayOf, type Tenant } from "@/lib/data";
+import { isIdPath } from "@/lib/ids";
 import { istStart } from "@/lib/names";
-import { addM, inr, PLANS } from "@/lib/rent";
-import { monthLabel } from "@/lib/dues";
+import { inr } from "@/lib/rent";
+import { dues, toPay, type ToPay } from "@/lib/dues";
 import Shell from "../../Shell";
 import IdLinks from "../../IdLinks";
+import TenantFacts from "../TenantFacts";
 import { deleteTenantId } from "../../owner-actions";
 
 /* Everything the owner holds about one tenant, current or moved out, with their ID photo. */
@@ -17,26 +18,29 @@ export default async function TenantPage({ params, searchParams }: PageProps<"/t
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [d, { data }] = await Promise.all([load(db, pg.id), db.from("tenants").select("*").eq("id", id).eq("pg_id", pg.id).maybeSingle()]);
+  const [d, { data }, money, settled] = await Promise.all([
+    load(db, pg.id),
+    db.from("tenants").select("*").eq("id", id).eq("pg_id", pg.id).maybeSingle(),
+    loadPayments(db, pg.id, id),
+    db.from("settlements").select("refund,refunded_on").eq("tenant_id", id).eq("pg_id", pg.id).maybeSingle(),
+  ]);
   const t = data as Tenant | null;
   if (!t) notFound();
   const files = (t.id_files ?? []).filter(isIdPath);
-  const rows: [string, string | null][] = [
-    ["Phone", t.phone], ["Email", t.email],
-    ["Date of birth", t.dob && `${fdate(t.dob)} (${age(t.dob, d.today)})`], ["Gender", t.gender],
-    ["Parent or guardian", t.guardian_name], ["Home address", t.address],
-    ["Occupation", [t.occupation, t.org].filter(Boolean).join(", ")], ["Vehicle", t.vehicle_no],
-    ["Emergency contact", t.emergency_name && `${t.emergency_name}${t.emergency_relation ? ` (${t.emergency_relation})` : ""} · ${t.emergency_phone}`],
-    ["ID proof", t.id_type && `${t.id_type} ending ${t.id_last4}`],
-    ["Joined", fdate(t.join_date)], ["Leaving date", fdate(t.leave_date)],
-    ["Rent", `${PLANS[t.plan]}, ${rentText(stayOf(t), d.today)}`], ["Deposit", inr(t.deposit)],
-    ...(t.past_rents?.length ? [["Earlier rent", t.past_rents.map(p => `${inr(p.rent)} until ${monthLabel(addM(p.before, -1))}`).join(", ")] as [string, string]] : []),
-  ];
+  const left = !!t.leave_date && t.leave_date <= d.today, s = settled.data as { refund: number; refunded_on: string | null } | null;
+  const stay = stayOf(t), moneyError = money.error || settled.error?.message;
+  // once they have left and settled, the receipt has the last word: it also counts the deposit and deductions
+  const pay: ToPay | null = moneyError ? null
+    : left && s ? { label: "Settlement", owes: s.refund < 0, late: false,
+        amount: s.refund < 0 ? `Owes ${inr(-s.refund)}` : s.refund > 0 ? `Refund ${inr(s.refund)}` : "Settled",
+        note: s.refund > 0 ? (s.refunded_on ? `Paid ${fdate(s.refunded_on)}` : "Not paid to them yet") : "" }
+    : toPay(stay, dues(stay, d.today.slice(0, 7), money.pays, d.today, pg.due_day ?? 5), d.today);
   return (
-    <Shell pgName={pg.name} tab="tenants" pending={d.waiting} openTickets={d.openTickets} ok={ok as string} error={(error as string) || d.error}>
+    <Shell pgName={pg.name} tab="tenants" pending={d.waiting} openTickets={d.openTickets} ok={ok as string} error={(error as string) || d.error || moneyError}>
       <div className="card">
-        <div className="row between"><h2>{t.name}</h2><span className="note">{t.leave_date && t.leave_date <= d.today ? `Moved out · ${placeOf(d, t, istStart(t.leave_date))}` : placeOf(d, t)}</span></div>
-        <div className="kv">{rows.map(([k, v]) => <div key={k} style={{ overflowWrap: "anywhere" }}><span>{k}</span>{v || "—"}</div>)}</div>
+        <div className="row between"><h2>{t.name}</h2>{left && <span className="note">Moved out</span>}</div>
+        <TenantFacts t={t} today={d.today} room={placeOf(d, t, left ? istStart(t.leave_date!) : undefined)} pay={pay}
+          waiting={d.claims.filter(c => c.tenant_id === t.id).reduce((a, c) => a + c.amount, 0)} />
         <IdLinks files={files} missing="No ID photo saved for this tenant." />
         {files.length > 0 && (
           <details>
