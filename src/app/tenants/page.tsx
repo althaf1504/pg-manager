@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ownerContext } from "@/lib/supabase/server";
-import { bedName, fdate, load, rentText, stayOf } from "@/lib/data";
-import { firstPayment, inr, PLANS, todayIST } from "@/lib/rent";
+import { bedName, fdate, load, loadPayments, stayOf } from "@/lib/data";
+import { dues, toPay } from "@/lib/dues";
+import { inr, todayIST } from "@/lib/rent";
 import Shell from "../Shell";
 import { moveOut } from "../actions";
 import { clearTenantPin, moveTenant, newPayLink, setTenantPin } from "../owner-actions";
@@ -10,13 +11,14 @@ import { randomInt } from "node:crypto";
 import { origin } from "@/lib/origin";
 import { isLang, LANGS } from "@/lib/reminders";
 import { saveLanguage } from "../reminder-actions";
+import TenantFacts from "./TenantFacts";
 import TenantSearch from "./TenantSearch";
 
 export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
   const { ok, error } = await searchParams;
   const { db, user, pg } = await ownerContext();
   if (!user || !pg) redirect("/");
-  const [d, past, settled, logins] = await Promise.all([
+  const [d, past, settled, logins, money] = await Promise.all([
     load(db, pg.id),
     // the latest tenants who have left, with their settlement if there is one; /tenants/past has them all
     db.from("tenants").select("id,name,leave_date,settlements(id,refund,refunded_on)").eq("pg_id", pg.id)
@@ -25,7 +27,10 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
     db.from("tenants").select("id,settlements!inner(id)").eq("pg_id", pg.id).gt("leave_date", todayIST()),
     // which tenants have a login PIN (RLS: only this owner's tenants; the PIN hash itself can't be read)
     db.from("tenant_logins").select("tenant_id,failed,locked_until,updated_at,tenants!inner(pg_id)").eq("tenants.pg_id", pg.id),
+    loadPayments(db, pg.id),
   ]);
+  const month = d.today.slice(0, 7);
+  const payOf = (s: ReturnType<typeof stayOf>) => (money.error ? null : toPay(s, dues(s, month, money.pays, d.today, pg.due_day ?? 5), d.today));
   const loginOf = new Map(((logins.data ?? []) as { tenant_id: string; failed: number; locked_until: string | null; updated_at: string }[]).map(l => [l.tenant_id, l]));
   type One = { id: string };
   const settledAs = new Map(((settled.data ?? []) as { id: string; settlements: One | One[] }[])
@@ -35,26 +40,17 @@ export default async function Tenants({ searchParams }: PageProps<"/tenants">) {
   const base = await origin();
   const vacant = d.rooms.flatMap(r => r.beds.filter(b => !d.tenantOn.has(b.id)).map(b => ({ id: b.id, label: `Room ${r.name}, bed ${b.label} (${inr(r.rent)}/mo)` })));
   return (
-    <Shell pgName={pg.name} tab="tenants" pending={d.waiting} openTickets={d.openTickets} figs={d.figs} ok={ok as string} error={(error as string) || d.error}>
+    <Shell pgName={pg.name} tab="tenants" pending={d.waiting} openTickets={d.openTickets} figs={d.figs} ok={ok as string} error={(error as string) || d.error || money.error}>
       {!d.current.length ? (
         <div className="empty"><h2 style={{ color: "var(--ink)" }}>No tenants yet</h2><p>Approved tenants appear here with their bed and rent plan.</p></div>
       ) : (
         <TenantSearch people={d.current.map(t => ({ id: t.id, name: t.name, phone: t.phone }))}>
           {d.current.map(t => (
             <div className="card" key={t.id}>
-              <div className="row between"><h3>{t.name}</h3><span className="note">{bedName(t.bed_id ? d.bedIndex.get(t.bed_id) : undefined)}</span></div>
-              <div className="kv">
-                <div><span>Phone</span>{t.phone}</div>
-                <div><span>Joined</span>{fdate(t.join_date)}</div>
-                <div><span>Rent plan</span>{PLANS[t.plan]}</div>
-                <div><span>Rent</span>{rentText(stayOf(t), d.today)}</div>
-                <div><span>First payment</span>{inr(firstPayment(stayOf(t), d.today))}</div>
-                <div><span>Deposit</span>{inr(t.deposit)}</div>
-                <div><span>ID proof</span>{t.id_type ? `${t.id_type} ending ${t.id_last4}` : "—"}</div>
-                <div><span>Emergency contact</span>{t.emergency_name ? `${t.emergency_name} · ${t.emergency_phone}` : "—"}</div>
-                {t.leave_date && <div><span>Leaving</span>{fdate(t.leave_date)}</div>}
-              </div>
-              <div className="row"><Link className="btn" href={`/tenants/${t.id}`}>All details and ID photo</Link></div>
+              <h3>{t.name}</h3>
+              <TenantFacts t={t} today={d.today} room={bedName(t.bed_id ? d.bedIndex.get(t.bed_id) : undefined)} pay={payOf(stayOf(t))}
+                waiting={d.claims.filter(c => c.tenant_id === t.id).reduce((a, c) => a + c.amount, 0)} />
+              <div className="row">{t.id_files?.length > 0 && <Link className="btn" href={`/tenants/${t.id}`}>ID photo</Link>}<Link className="btn" href="/rent">Record a payment</Link></div>
               <PayLink t={t} base={base} pg={pg.name} hasPin={loginOf.has(t.id)} />
               <TenantPin t={t} login={loginOf.get(t.id)} base={base} available={!logins.error} />
               <form action={saveLanguage} className="row">

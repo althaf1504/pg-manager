@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { inr, rentFor, todayIST, type PastRent, type Stay } from "./rent";
+import { inr, rentFor, todayIST, type PastRent, type Payment, type Stay } from "./rent";
 import { nameAt, namesFrom, placeBefore, type NameChange, type PastPlace } from "./names";
 import { monthLabel } from "./dues";
 
@@ -69,4 +69,18 @@ export function rentText(s: Stay, today: string) {
   const ym = last.slice(0, 7), now = rentFor(s, ym);
   const change = last === today ? (s.pastRents ?? []).map(p => p.before).filter(m => m > ym).sort()[0] : undefined;
   return `${inr(now)}/month${change ? `, ${inr(rentFor(s, change))} from ${monthLabel(change)}` : ""}`;
+}
+
+/* Every payment of one PG's tenants, or of one tenant. Supabase returns at most 1000 rows at a time and says
+   nothing about the rest, which would make paid rent look unpaid, so this asks until there are no more. */
+export async function loadPayments(db: SupabaseClient, pg: string, tenant?: string): Promise<{ pays: Payment[]; error?: string }> {
+  const pays: Payment[] = [], step = 1000;
+  for (;;) {
+    let q = db.from("payments").select("tenant_id,month,amount,tenants!inner(pg_id)").eq("tenants.pg_id", pg);
+    if (tenant) q = q.eq("tenant_id", tenant);
+    const { data, error } = await q.order("id").range(pays.length, pays.length + step - 1);
+    if (error) return { pays: [], error: error.message };
+    pays.push(...(data as { tenant_id: string; month: string; amount: number }[]).map(p => ({ tenantId: p.tenant_id, month: p.month, amount: p.amount })));
+    if (data.length < step) return { pays };
+  }
 }
